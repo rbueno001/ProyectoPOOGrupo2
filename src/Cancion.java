@@ -1,8 +1,9 @@
 public class Cancion {
-
+    // Atributos
     private String titulo;
     private String genero;
-    private Artista artista;
+    private String artista;
+    private String tipoArtista;
     private String compositor;
     private String fechaLanzamiento;
     private Album album;
@@ -10,11 +11,13 @@ public class Cancion {
     private double precio;
 
     // Constructor
-    public Cancion(String titulo, String genero, Artista artista, String compositor,
-            String fechaLanzamiento, Album album, double calificacion, double precio) {
+    public Cancion(String titulo, String genero, String artista, String tipoArtista,
+                   String compositor, String fechaLanzamiento, Album album,
+                   double calificacion, double precio) {
         this.titulo = titulo;
         this.genero = genero;
         this.artista = artista;
+        this.tipoArtista = tipoArtista;
         this.compositor = compositor;
         this.fechaLanzamiento = fechaLanzamiento;
         this.album = album;
@@ -31,8 +34,12 @@ public class Cancion {
         return genero;
     }
 
-    public Artista getArtista() {
+    public String getArtista() {
         return artista;
+    }
+
+    public String getTipoArtista() {
+        return tipoArtista;
     }
 
     public String getCompositor() {
@@ -64,8 +71,12 @@ public class Cancion {
         this.genero = genero;
     }
 
-    public void setArtista(Artista artista) {
+    public void setArtista(String artista) {
         this.artista = artista;
+    }
+
+    public void setTipoArtista(String tipoArtista) {
+        this.tipoArtista = tipoArtista;
     }
 
     public void setCompositor(String compositor) {
@@ -90,8 +101,14 @@ public class Cancion {
 
     // toString()
     public String toString() {
-        return "Cancion: " + titulo + "\nGenero: " + genero + "\nArtista: " + artista.getNombre() +
-                "\nCompositor: " + compositor + "\nFecha de lanzamiento: " + fechaLanzamiento +
-                "\nAlbum: " + album.getNombre() + "\nCalificacion: " + calificacion + "\nPrecio: " + precio;
+        return "Cancion: " + titulo +
+                "\nGenero: " + genero +
+                "\nArtista: " + artista +
+                "\nTipo de artista: " + tipoArtista +
+                "\nCompositor: " + compositor +
+                "\nFecha de lanzamiento: " + fechaLanzamiento +
+                "\nAlbum: " + album.getNombre() +
+                "\nCalificacion: " + calificacion +
+                "\nPrecio: " + precio;
     }
 }

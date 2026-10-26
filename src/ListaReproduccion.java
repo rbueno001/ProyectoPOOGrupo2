@@ -1,13 +1,14 @@
-public class listaReproduccion {
+import java.util.ArrayList;
+public class ListaReproduccion {
 
     // Atributos
-    private String canciones;
+    private ArrayList<Cancion> canciones;
     private String fechaCreacion;
     private String nombre;
     private double calificacion;
 
     // Constructor
-    public listaReproduccion(String canciones, String fechaCreacion, String nombre, double calificacion) {
+    public ListaReproduccion(ArrayList<Cancion> canciones, String fechaCreacion, String nombre, double calificacion) {
         this.canciones = canciones;
         this.fechaCreacion = fechaCreacion;
         this.nombre = nombre;
@@ -15,7 +16,7 @@ public class listaReproduccion {
     }
 
     // Getters
-    public String getCanciones() {
+    public ArrayList<Cancion> getCanciones() {
         return canciones;
     }
 
@@ -28,11 +29,11 @@ public class listaReproduccion {
     }
 
     public double getCalificacion() {
-        return calificacion;
+        return calcularCalificacion();
     }
 
     // Setters
-    public void setCanciones(String canciones) {
+    public void setCanciones(ArrayList<Cancion> canciones) {
         this.canciones = canciones;
     }
 
@@ -48,11 +49,26 @@ public class listaReproduccion {
         this.calificacion = calificacion;
     }
 
-    // toString()
-    public String toString() {
-        return "Lista de reproduccion: " + nombre + "\nCanciones: " + canciones + "\nFecha de creacion: "
-                + fechaCreacion +
-                "\nCalificacion: " + calificacion;
+    // Metodos
+    public double calcularCalificacion() {
+        if (canciones.isEmpty()) {
+            return 0;
+        }
+
+        double suma = 0;
+
+        for (Cancion cancion : canciones) {
+            suma += cancion.getCalificacion();
+        }
+
+        return suma / canciones.size();
     }
 
+    // toString()
+    public String toString() {
+        return "Lista de reproduccion: " + nombre +
+                "\nCanciones: " + canciones +
+                "\nFecha de creacion: " + fechaCreacion +
+                "\nCalificacion: " + getCalificacion();
+    }
 }

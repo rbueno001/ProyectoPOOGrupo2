@@ -1,5 +1,4 @@
 public class Usuario {
-
     // Atributos
     private String nombreCompleto;
     private String fechaNacimiento;
