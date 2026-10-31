@@ -1,6 +1,6 @@
 import java.util.ArrayList;
-public class Main {
 
+public class Main {
     public static void main(String[] args) {
 
         // Objeto album
@@ -11,10 +11,6 @@ public class Main {
                 "Bad Bunny", "2022-05-06", album1, 4.5, 1.99);
         album1.getCanciones().add(cancion1);
 
-        // Objeto usuario
-        Usuario usuario1 = new Usuario("Ana Mora Solis", "2000-05-10", "Costa Rica", "112345678",
-                "imagen", "anamora@gmail.com", "anamora", "Anapassword");
-
         // Objeto lista de reproduccion
         ArrayList<Cancion> canciones = new ArrayList<>();
         canciones.add(cancion1);
@@ -23,10 +19,12 @@ public class Main {
                 canciones, "2026-10-01", "Para entrenar", 4.4);
 
         // Mostrar los objetos en consola
-        System.out.println(usuario1);
-        System.out.println("\n" + album1);
+        System.out.println(album1);
         System.out.println("\n" + cancion1);
         System.out.println("\n" + lista1);
 
+        // Menu
+        Menu menu = new Menu();
+        menu.mostrarMenu();
     }
 }

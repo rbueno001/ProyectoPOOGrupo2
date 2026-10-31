@@ -1,33 +1,26 @@
-public class Usuario {
+import java.time.LocalDate;
+import java.time.Period;
+
+public class Usuario extends UsuarioSistema {
+
     // Atributos
-    private String nombreCompleto;
-    private String fechaNacimiento;
+    private LocalDate fechaNacimiento;
     private String nacionalidad;
     private String cedula;
     private String avatar;
-    private String correoElectronico;
-    private String nombreUsuario;
-    private String contrasenia;
 
-    // Constructor completo
-    public Usuario(String nombreCompleto, String fechaNacimiento, String nacionalidad, String cedula, String avatar,
-            String correoElectronico, String nombreUsuario, String contrasenia) {
-        this.nombreCompleto = nombreCompleto;
+    // Constructor
+    public Usuario(String nombreCompleto, LocalDate fechaNacimiento, String nacionalidad, String cedula, String avatar,
+                   String correoElectronico, String nombreUsuario, String contrasenia) {
+        super(nombreCompleto, correoElectronico, nombreUsuario, contrasenia);
         this.fechaNacimiento = fechaNacimiento;
         this.nacionalidad = nacionalidad;
         this.cedula = cedula;
         this.avatar = avatar;
-        this.correoElectronico = correoElectronico;
-        this.nombreUsuario = nombreUsuario;
-        this.contrasenia = contrasenia;
     }
 
     // Getters
-    public String getNombreCompleto() {
-        return nombreCompleto;
-    }
-
-    public String getFechaNacimiento() {
+    public LocalDate getFechaNacimiento() {
         return fechaNacimiento;
     }
 
@@ -43,24 +36,8 @@ public class Usuario {
         return avatar;
     }
 
-    public String getCorreoElectronico() {
-        return correoElectronico;
-    }
-
-    public String getNombreUsuario() {
-        return nombreUsuario;
-    }
-
-    public String getContrasenia() {
-        return contrasenia;
-    }
-
     // Setters
-    public void setNombreCompleto(String nombreCompleto) {
-        this.nombreCompleto = nombreCompleto;
-    }
-
-    public void setFechaNacimiento(String fechaNacimiento) {
+    public void setFechaNacimiento(LocalDate fechaNacimiento) {
         this.fechaNacimiento = fechaNacimiento;
     }
 
@@ -76,24 +53,17 @@ public class Usuario {
         this.avatar = avatar;
     }
 
-    public void setCorreoElectronico(String correoElectronico) {
-        this.correoElectronico = correoElectronico;
-    }
-
-    public void setNombreUsuario(String nombreUsuario) {
-        this.nombreUsuario = nombreUsuario;
-    }
-
-    public void setContrasenia(String contrasenia) {
-        this.contrasenia = contrasenia;
+    // Metodos
+    public boolean esMayorDeEdad() {
+        int edad = Period.between(fechaNacimiento, LocalDate.now()).getYears();
+        return edad >= 18;
     }
 
     // toString()
     public String toString() {
-        return "Usuario: " + nombreCompleto + "\nFecha de nacimiento: " + fechaNacimiento +
+        return "Usuario: " + getNombreCompleto() + "\nFecha de nacimiento: " + fechaNacimiento +
                 "\nNacionalidad: " + nacionalidad + "\nCedula: " + cedula +
-                "\nAvatar: " + avatar + "\nCorreo electronico: " + correoElectronico +
-                "\nNombre de usuario: " + nombreUsuario;
+                "\nAvatar: " + avatar + "\nCorreo electronico: " + getCorreoElectronico() +
+                "\nNombre de usuario: " + getNombreUsuario();
     }
-
 }
