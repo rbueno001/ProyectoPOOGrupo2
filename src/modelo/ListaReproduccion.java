@@ -1,3 +1,5 @@
+package modelo;
+
 import java.util.ArrayList;
 public class ListaReproduccion {
 
@@ -35,6 +37,7 @@ public class ListaReproduccion {
     // Setters
     public void setCanciones(ArrayList<Cancion> canciones) {
         this.canciones = canciones;
+        this.calificacion = calcularCalificacion();
     }
 
     public void setFechaCreacion(String fechaCreacion) {
@@ -51,8 +54,9 @@ public class ListaReproduccion {
 
     // Metodos
     public double calcularCalificacion() {
-        if (canciones.isEmpty()) {
-            return 0;
+        if (canciones == null || canciones.isEmpty()) {
+            this.calificacion = 0;
+            return this.calificacion;
         }
 
         double suma = 0;
@@ -61,7 +65,8 @@ public class ListaReproduccion {
             suma += cancion.getCalificacion();
         }
 
-        return suma / canciones.size();
+        this.calificacion = suma / canciones.size();
+        return this.calificacion;
     }
 
     // toString()

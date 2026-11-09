@@ -1,0 +1,955 @@
+package vista.javafx;
+
+import javafx.animation.Animation;
+import javafx.animation.FadeTransition;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.*;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.WritableImage;
+import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+
+import java.io.File;
+import javafx.util.Duration;
+import javafx.util.StringConverter;
+import modelo.Cancion;
+import modelo.Usuario;
+import modelo.UsuarioSistema;
+import servicio.SistemaMusical;
+
+import java.time.LocalDate;
+import java.util.List;
+
+public class AppFX extends Application {
+
+    private static SistemaMusical sistema;
+    private Stage stage;
+    private StackPane pantalla;
+    private HBox barInferior;
+
+    // Estado del reproductor activo
+    private Cancion cancionActual;
+    private UsuarioSistema sesionActual;
+    private boolean enReproduccion = false;
+    private int tiempoSegundos = 0;
+    private Timeline timelineReproduccion;
+    private Label lblTiempoActual;
+    private Label lblTiempoTotal;
+    private Slider sliderProgreso;
+    private Button btnPlayPauseBottom;
+    private Label lblTrackBottom;
+    private Label lblArtistBottom;
+
+    public static void lanzar(SistemaMusical s, String[] args) {
+        sistema = s;
+        launch(AppFX.class, args);
+    }
+
+    @Override
+    public void start(Stage stage) {
+        this.stage = stage;
+        BorderPane raiz = new BorderPane();
+        raiz.getStyleClass().add("raiz");
+
+        // Fondo dinamico canvas
+        Canvas fondo = new Canvas();
+        fondo.setManaged(false);
+        fondo.widthProperty().bind(raiz.widthProperty());
+        fondo.heightProperty().bind(raiz.heightProperty());
+        fondo.widthProperty().addListener(o -> dibujarRejilla(fondo));
+        fondo.heightProperty().addListener(o -> dibujarRejilla(fondo));
+
+        pantalla = new StackPane();
+        StackPane contenedorCentral = new StackPane(fondo, pantalla);
+        raiz.setCenter(contenedorCentral);
+
+        // Barra inferior de reproduccion compacta y centrada
+        barInferior = crearBarraInferiorPlayer();
+        barInferior.setVisible(false);
+        barInferior.setManaged(false);
+        barInferior.setMaxWidth(760);
+        barInferior.setPrefWidth(760);
+        StackPane contenedorBarra = new StackPane(barInferior);
+        contenedorBarra.setPadding(new Insets(0, 0, 12, 0));
+        BorderPane.setAlignment(contenedorBarra, Pos.CENTER);
+        raiz.setBottom(contenedorBarra);
+
+        Scene scene = new Scene(raiz, 1050, 750);
+        Estilos.aplicar(scene);
+
+        stage.setTitle("OOPmusic");
+        stage.setMinWidth(800);
+        stage.setMinHeight(650);
+        stage.setScene(scene);
+        stage.show();
+
+        iniciarTimelineReproductor();
+        menuPrincipal(null);
+    }
+
+    private void iniciarTimelineReproductor() {
+        timelineReproduccion = new Timeline(new KeyFrame(Duration.millis(250), e -> {
+            if (cancionActual != null) {
+                if (enReproduccion && ReproductorAudio.isFinalizada()) {
+                    if (sistema.getCanciones().size() > 1) {
+                        siguienteCancion();
+                    } else {
+                        enReproduccion = false;
+                        actualizarTextosPlayer();
+                    }
+                }
+                if (enReproduccion && ReproductorAudio.getUltimoError() != null) {
+                    enReproduccion = false;
+                    Alert alerta = new Alert(Alert.AlertType.WARNING,
+                            ReproductorAudio.getUltimoError(), ButtonType.OK);
+                    alerta.setHeaderText("Error durante la reproducción");
+                    alerta.show();
+                    ReproductorAudio.limpiarError();
+                    actualizarTextosPlayer();
+                }
+                double duracionReal = ReproductorAudio.getDuracionSegundos();
+                int duracionTotal = duracionReal > 0 ? (int) Math.round(duracionReal) : cancionActual.getDuracionSegundos();
+                if (ReproductorAudio.isReproduciendo()) {
+                    tiempoSegundos = (int) Math.round(ReproductorAudio.getTiempoActualSegundos());
+                    if (duracionTotal > 0 && tiempoSegundos >= duracionTotal) {
+                        tiempoSegundos = duracionTotal;
+                    }
+                }
+                actualizarProgresoUI();
+            }
+        }));
+        timelineReproduccion.setCycleCount(Animation.INDEFINITE);
+        timelineReproduccion.play();
+    }
+
+    private void actualizarProgresoUI() {
+        if (cancionActual == null) return;
+
+        double duracionReal = ReproductorAudio.getDuracionSegundos();
+        int duracionTotal = duracionReal > 0 ? (int) Math.round(duracionReal) : cancionActual.getDuracionSegundos();
+        int tiempoActual = Math.max(0, Math.min(tiempoSegundos, duracionTotal));
+        String tStr = formatearTiempo(tiempoActual);
+        String totalStr = formatearTiempo(duracionTotal);
+
+        if (lblTiempoActual != null) lblTiempoActual.setText(tStr);
+        if (lblTiempoTotal != null) lblTiempoTotal.setText(totalStr);
+        if (sliderProgreso != null && !sliderProgreso.isValueChanging()) {
+            double pct = duracionTotal > 0 ? (tiempoActual / (double) duracionTotal) * 100 : 0;
+            sliderProgreso.setValue(pct);
+        }
+    }
+
+    private String formatearTiempo(int segundos) {
+        int minAcc = segundos / 60;
+        int secAcc = segundos % 60;
+        return String.format("%d:%02d", minAcc, secAcc);
+    }
+
+    // ===============================================================
+    // BARRA INFERIOR DE REPRODUCCIÓN
+    // ===============================================================
+
+    private HBox crearBarraInferiorPlayer() {
+        VBox bar = new VBox(8);
+        bar.getStyleClass().add("reproductor-bar");
+        bar.setAlignment(Pos.CENTER);
+        bar.setPadding(new Insets(10, 18, 10, 18));
+        bar.setFillWidth(true);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        bar.setPrefWidth(760);
+
+        HBox controles = new HBox(14);
+        controles.setAlignment(Pos.CENTER_LEFT);
+        controles.setFillHeight(true);
+        controles.setMaxWidth(Double.MAX_VALUE);
+
+        VBox infoTrack = new VBox(2);
+        lblTrackBottom = new Label("Seleccione una canción");
+        lblTrackBottom.setStyle("-fx-text-fill: #ffffff; -fx-font-weight: bold; -fx-font-size: 13px;");
+        lblTrackBottom.setMaxWidth(Double.MAX_VALUE);
+        lblTrackBottom.setEllipsisString("...");
+        lblTrackBottom.setTextOverrun(OverrunStyle.ELLIPSIS);
+        lblArtistBottom = new Label("Ninguna reproducción activa");
+        lblArtistBottom.setStyle("-fx-text-fill: #8e8e93; -fx-font-size: 11px;");
+        lblArtistBottom.setMaxWidth(Double.MAX_VALUE);
+        lblArtistBottom.setEllipsisString("...");
+        lblArtistBottom.setTextOverrun(OverrunStyle.ELLIPSIS);
+        infoTrack.getChildren().addAll(lblTrackBottom, lblArtistBottom);
+        infoTrack.setMinWidth(140);
+        infoTrack.setPrefWidth(190);
+        infoTrack.setMaxWidth(240);
+        HBox.setHgrow(infoTrack, Priority.ALWAYS);
+
+        Button btnPrev = new Button("⏮");
+        btnPrev.getStyleClass().add("btn-player-icon");
+        btnPrev.setOnAction(e -> anteriorCancion());
+
+        btnPlayPauseBottom = new Button("▶");
+        btnPlayPauseBottom.getStyleClass().add("btn-play-circle");
+        btnPlayPauseBottom.setOnAction(e -> togglePlayPause());
+
+        Button btnNext = new Button("⏭");
+        btnNext.getStyleClass().add("btn-player-icon");
+        btnNext.setOnAction(e -> siguienteCancion());
+
+        HBox ctrlCenter = new HBox(8, btnPrev, btnPlayPauseBottom, btnNext);
+        ctrlCenter.setAlignment(Pos.CENTER);
+
+        Label iconVol = new Label("🔊");
+        Slider sliderVol = new Slider(0, 100, 80);
+        
+        sliderVol.setMinWidth(75);
+        sliderVol.setPrefWidth(75);
+        sliderVol.setMaxWidth(75);
+        sliderVol.setMinSize(75, 18);
+        sliderVol.setMaxSize(75, 18);
+
+        HBox.setHgrow(sliderVol, Priority.NEVER);
+
+        sliderVol.valueProperty().addListener((obs, oldV, newV) ->
+                ReproductorAudio.setVolumen(newV.floatValue() / 100.0f));
+
+        Button btnPantallaCompleta = new Button("⤢");
+        btnPantallaCompleta.getStyleClass().add("btn-player-icon");
+        btnPantallaCompleta.setTooltip(new Tooltip("Ver pantalla de reproducción"));
+        btnPantallaCompleta.setOnAction(e -> {
+            if (cancionActual != null) abrirPantallaReproduccionCompleta(cancionActual);
+        });
+
+        HBox volBox = new HBox(6, iconVol, sliderVol, btnPantallaCompleta);
+
+        volBox.setMinWidth(Region.USE_PREF_SIZE);
+        volBox.setPrefWidth(145);
+        volBox.setMaxWidth(145);
+        HBox.setHgrow(volBox, Priority.NEVER);
+
+        volBox.setAlignment(Pos.CENTER_RIGHT);
+
+        controles.getChildren().addAll(infoTrack, ctrlCenter, volBox);
+
+        controles.setMinWidth(Region.USE_PREF_SIZE);
+        controles.setPrefWidth(724);
+        controles.setMaxWidth(724);
+        HBox.setHgrow(controles, Priority.NEVER);
+
+        lblTiempoActual = new Label("0:00");
+        lblTiempoActual.getStyleClass().add("tiempo-label");
+        lblTiempoTotal = new Label("0:00");
+        lblTiempoTotal.getStyleClass().add("tiempo-label");
+        sliderProgreso = new Slider(0, 100, 0);
+
+        sliderProgreso.setMinWidth(260);
+        sliderProgreso.setPrefWidth(440);
+        sliderProgreso.setMaxWidth(Double.MAX_VALUE);
+        sliderProgreso.setMinHeight(18);
+        sliderProgreso.setMaxHeight(18);
+
+        HBox.setHgrow(sliderProgreso, Priority.ALWAYS);
+
+        sliderProgreso.getStyleClass().add("slider-progreso-player");
+        sliderProgreso.setBlockIncrement(1);
+        sliderProgreso.valueChangingProperty().addListener((obs, wasChanging, changing) -> {
+            if (!changing && cancionActual != null) aplicarBusquedaSlider();
+        });
+        sliderProgreso.setOnMouseReleased(e -> {
+            if (cancionActual != null) aplicarBusquedaSlider();
+        });
+
+        HBox progreso = new HBox(12, lblTiempoActual, sliderProgreso, lblTiempoTotal);
+        progreso.setAlignment(Pos.CENTER);
+        progreso.setMinWidth(Region.USE_PREF_SIZE);
+        progreso.setPrefWidth(520);
+        progreso.setMaxWidth(Double.MAX_VALUE);
+        progreso.setFillHeight(true);
+        HBox.setHgrow(progreso, Priority.ALWAYS);
+        HBox.setHgrow(sliderProgreso, Priority.ALWAYS);
+
+        controles.setMinWidth(Region.USE_PREF_SIZE);
+        controles.setPrefWidth(730);
+        controles.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(controles, Priority.ALWAYS);
+        bar.setMinWidth(760);
+        bar.setPrefWidth(900);
+        bar.setMaxWidth(900);
+        bar.setFillWidth(true);
+        bar.getChildren().addAll(controles, progreso);
+        HBox contenedor = new HBox(bar);
+        contenedor.setAlignment(Pos.CENTER);
+        contenedor.setFillHeight(true);
+        return contenedor;
+    }
+
+    private void aplicarBusquedaSlider() {
+        double porcentaje = Math.max(0, Math.min(100, sliderProgreso.getValue()));
+        ReproductorAudio.seekToPercent(porcentaje);
+        double duracionReal = ReproductorAudio.getDuracionSegundos();
+        int duracionTotal = duracionReal > 0
+                ? (int) Math.round(duracionReal)
+                : cancionActual.getDuracionSegundos();
+        tiempoSegundos = (int) Math.round(duracionTotal * porcentaje / 100.0);
+        actualizarProgresoUI();
+    }
+
+    // ===============================================================
+    // PANTALLAS PRINCIPALES
+    // ===============================================================
+
+    private void menuPrincipal(String mensajeOk) {
+        sesionActual = null;
+        mostrarBarraReproductor(false);
+        Label titulo = new Label("OOPmusic");
+        titulo.getStyleClass().add("titulo");
+
+        Label sub = new Label("Tu biblioteca musical en un solo lugar");
+        sub.getStyleClass().add("subtitulo");
+
+        boolean hayAdmin = sistema.hayAdministrador();
+        Label estado = new Label(hayAdmin
+                ? "[ SISTEMA LISTO ]"
+                : "[ ! ] NO HAY ADMINISTRADOR: REGISTRE UNO PRIMERO");
+        estado.getStyleClass().add(hayAdmin ? "ok" : "aviso");
+
+        Button bLogin = boton("INICIAR SESIÓN", this::login);
+        Button bUsuario = boton("REGISTRAR USUARIO", this::registroUsuario);
+        Button bAdmin = boton("REGISTRAR ADMINISTRADOR", this::registroAdmin, "btn-secundario");
+        bAdmin.setDisable(hayAdmin);
+        Button bSalir = boton("SALIR", Platform::exit, "btn-secundario");
+
+        VBox botones = new VBox(14, bLogin, bUsuario, bAdmin, bSalir);
+        botones.setMaxWidth(360);
+
+        VBox contenido = new VBox(18, titulo, sub, estado);
+        if (mensajeOk != null) {
+            Label ok = new Label("> " + mensajeOk);
+            ok.getStyleClass().add("ok");
+            contenido.getChildren().add(ok);
+        }
+        contenido.getChildren().add(botones);
+        contenido.setAlignment(Pos.CENTER);
+
+        mostrar(contenido);
+    }
+
+    private void registroAdmin() {
+        TextField nombre = new TextField();
+        TextField correo = new TextField();
+        TextField usuario = new TextField();
+        
+        HBox passBox = campoContraseniaConVisibilidad("CONTRASEÑA");
+        PasswordField pass = (PasswordField) passBox.getUserData();
+        
+        HBox confirmBox = campoContraseniaConVisibilidad("CONFIRMAR CONTRASEÑA");
+        PasswordField confirm = (PasswordField) confirmBox.getUserData();
+
+        Label error = etiquetaError();
+
+        Runnable crear = () -> {
+            try {
+                sistema.registrarAdministrador(nombre.getText(), correo.getText(),
+                        usuario.getText(), pass.getText(), confirm.getText());
+                menuPrincipal("ADMINISTRADOR REGISTRADO CORRECTAMENTE.");
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                error.setText("! " + e.getMessage());
+            }
+        };
+
+        VBox panel = panel(480,
+                tituloSeccion("// NUEVO ADMINISTRADOR"),
+                campo("NOMBRE COMPLETO", nombre),
+                campo("CORREO ELECTRÓNICO", correo),
+                campo("NOMBRE DE USUARIO", usuario),
+                passBox,
+                confirmBox,
+                error,
+                filaBotones(boton("CREAR ADMINISTRADOR", crear), boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
+
+        mostrar(centrado(panel));
+    }
+
+    private void registroUsuario() {
+        if (!sistema.hayAdministrador()) {
+            menuPrincipal(null);
+            return;
+        }
+
+        TextField nombre = new TextField();
+        DatePicker fecha = new DatePicker();
+        fecha.setPromptText("AAAA-MM-DD");
+        fecha.setConverter(new StringConverter<LocalDate>() {
+            @Override public String toString(LocalDate d) { return d == null ? "" : d.toString(); }
+            @Override public LocalDate fromString(String s) {
+                try { return (s == null || s.isBlank()) ? null : LocalDate.parse(s.trim()); }
+                catch (Exception e) { return null; }
+            }
+        });
+        fecha.setMaxWidth(Double.MAX_VALUE);
+
+        TextField nacionalidad = new TextField();
+        TextField cedula = new TextField();
+        TextField correo = new TextField();
+        TextField usuario = new TextField();
+
+        HBox passBox = campoContraseniaConVisibilidad("CONTRASEÑA");
+        PasswordField pass = (PasswordField) passBox.getUserData();
+
+        HBox confirmBox = campoContraseniaConVisibilidad("CONFIRMAR CONTRASEÑA");
+        PasswordField confirm = (PasswordField) confirmBox.getUserData();
+
+        final String[] avatarSeleccionado = { "" };
+        Label lblAvatar = new Label("Sin imagen seleccionada");
+        lblAvatar.setStyle("-fx-text-fill: #a0a0a6; -fx-font-size: 12px;");
+
+        ImageView avatarPreview = new ImageView();
+        avatarPreview.setFitWidth(60);
+        avatarPreview.setFitHeight(60);
+        avatarPreview.setPreserveRatio(true);
+        avatarPreview.setVisible(false);
+        avatarPreview.setClip(new Circle(30, 30, 30));
+
+        Button btnSeleccionarAvatar = new Button("Seleccionar foto");
+        btnSeleccionarAvatar.getStyleClass().add("btn-secundario");
+        btnSeleccionarAvatar.setOnAction(e -> {
+            FileChooser fileChooser = new FileChooser();
+            fileChooser.setTitle("Seleccionar foto de perfil");
+            fileChooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("Imágenes", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"),
+                    new FileChooser.ExtensionFilter("Todos los archivos", "*.*")
+            );
+            File archivo = fileChooser.showOpenDialog(stage);
+            if (archivo != null) {
+                avatarSeleccionado[0] = archivo.toString();
+                Image imagen = new Image(archivo.toURI().toString(), true);
+                avatarPreview.setImage(imagen);
+                avatarPreview.setVisible(true);
+                lblAvatar.setText(archivo.getName());
+                lblAvatar.setStyle("-fx-text-fill: #7dd3fc; -fx-font-size: 12px; -fx-font-weight: bold;");
+            }
+        });
+
+        HBox avatarRow = new HBox(12, btnSeleccionarAvatar, avatarPreview, lblAvatar);
+        avatarRow.setAlignment(Pos.CENTER_LEFT);
+        Label error = etiquetaError();
+
+        Runnable crear = () -> {
+            try {
+                sistema.registrarUsuario(nombre.getText(), fecha.getValue(), nacionalidad.getText(),
+                        cedula.getText(), avatarSeleccionado[0], correo.getText(), usuario.getText(),
+                        pass.getText(), confirm.getText());
+                menuPrincipal("USUARIO REGISTRADO CORRECTAMENTE.");
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                error.setText("! " + e.getMessage());
+            }
+        };
+
+        GridPane grid = new GridPane();
+        grid.setHgap(22);
+        grid.setVgap(16);
+        ColumnConstraints mitad = new ColumnConstraints();
+        mitad.setPercentWidth(50);
+        grid.getColumnConstraints().addAll(mitad, mitad);
+
+        grid.add(campo("NOMBRE COMPLETO", nombre), 0, 0);
+        grid.add(campo("FECHA DE NACIMIENTO", fecha), 1, 0);
+        grid.add(campo("NACIONALIDAD", nacionalidad), 0, 1);
+        grid.add(campo("CÉDULA / IDENTIFICACIÓN", cedula), 1, 1);
+        grid.add(campo("CORREO ELECTRÓNICO", correo), 0, 2);
+        grid.add(campo("NOMBRE DE USUARIO", usuario), 1, 2);
+        grid.add(passBox, 0, 3);
+        grid.add(confirmBox, 1, 3);
+
+        Label lblAvatarTitulo = new Label("AVATAR (OPCIONAL)");
+        lblAvatarTitulo.getStyleClass().add("subtitulo");
+        VBox avatarField = new VBox(6, lblAvatarTitulo, avatarRow);
+        avatarField.setMaxWidth(Double.MAX_VALUE);
+        grid.add(avatarField, 0, 4, 2, 1);
+
+        VBox panel = panel(760,
+                tituloSeccion("// NUEVO USUARIO"),
+                grid,
+                error,
+                filaBotones(boton("CREAR CUENTA", crear), boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
+
+        ScrollPane scroll = new ScrollPane(centrado(panel));
+        scroll.setFitToWidth(true);
+        mostrar(scroll);
+    }
+
+    private void login() {
+        if (sistema.getUsuarios().isEmpty()) {
+            loginManual();
+            return;
+        }
+        Node vistaLogin = PantallaLogin.crear(
+                sistema.getUsuarios(),
+                usuario -> crearAvatarView(usuario.getAvatar(), usuario.getNombreCompleto()),
+                usuario -> autenticarPerfil(usuario, false),
+                usuario -> autenticarPerfil(usuario, true),
+                this::loginManual,
+                () -> menuPrincipal(null)
+        );
+        mostrar(centrado(vistaLogin));
+    }
+
+    private void autenticarPerfil(Usuario usuario, boolean editar) {
+        Dialog<String> dialogo = new Dialog<>();
+        dialogo.initOwner(stage);
+        dialogo.setTitle("Verificación de identidad");
+        dialogo.setHeaderText(null);
+
+        PasswordField password = new PasswordField();
+        password.setPromptText("Contraseña");
+        password.setMaxWidth(Double.MAX_VALUE);
+
+        Label etiquetaPassword = new Label("CONTRASEÑA DEL PERFIL");
+        etiquetaPassword.getStyleClass().add("dialogo-etiqueta");
+
+        Label icono = new Label("♫");
+        icono.getStyleClass().add("dialogo-icono");
+        Label tituloDialogo = new Label("Verificación de identidad");
+        tituloDialogo.getStyleClass().add("dialogo-titulo");
+        Label subtituloDialogo = new Label("Ingresa tu contraseña para continuar");
+        subtituloDialogo.getStyleClass().add("dialogo-subtitulo");
+
+        VBox contenido = new VBox(10, icono, tituloDialogo, subtituloDialogo,
+                etiquetaPassword, password);
+        contenido.getStyleClass().add("dialogo-contenido");
+        contenido.setPrefWidth(360);
+        dialogo.getDialogPane().setContent(contenido);
+        dialogo.getDialogPane().getStyleClass().add("dialogo-identidad");
+        dialogo.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        dialogo.setResultConverter(boton -> boton == ButtonType.OK ? password.getText() : null);
+        dialogo.setOnShown(evento -> {
+            Scene escenaDialogo = dialogo.getDialogPane().getScene();
+            if (escenaDialogo != null && !escenaDialogo.getStylesheets().containsAll(stage.getScene().getStylesheets())) {
+                escenaDialogo.getStylesheets().addAll(stage.getScene().getStylesheets());
+            }
+            password.requestFocus();
+        });
+        dialogo.showAndWait().ifPresent(clave -> {
+            try {
+                UsuarioSistema autenticado = sistema.iniciarSesion(usuario.getNombreUsuario(), clave);
+                if (editar && autenticado instanceof Usuario) configurarPerfilUsuario((Usuario) autenticado);
+                else bienvenida(autenticado);
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                Alert alerta = new Alert(Alert.AlertType.ERROR, ex.getMessage(), ButtonType.OK);
+                alerta.setHeaderText("No se pudo verificar la contraseña");
+                alerta.showAndWait();
+            }
+        });
+    }
+
+    private void loginManual() {
+        TextField usuario = new TextField();
+        HBox passBox = campoContraseniaConVisibilidad("CONTRASEÑA");
+        PasswordField pass = (PasswordField) passBox.getUserData();
+        Label error = etiquetaError();
+
+        Runnable entrar = () -> {
+            try {
+                UsuarioSistema sesion = sistema.iniciarSesion(usuario.getText(), pass.getText());
+                bienvenida(sesion);
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                error.setText("! " + e.getMessage());
+            }
+        };
+
+        VBox panel = panel(460,
+                tituloSeccion("// ACCESO AL SISTEMA"),
+                campo("NOMBRE DE USUARIO", usuario),
+                passBox,
+                error,
+                filaBotones(boton("ENTRAR", entrar), boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
+
+        mostrar(centrado(panel));
+    }
+
+    private void configurarPerfilUsuario(Usuario usuario) {
+        TextField nombre = new TextField(usuario.getNombreCompleto());
+        nombre.setPromptText("Nombre completo");
+
+        final String[] avatarSeleccionado = { usuario.getAvatar() == null ? "" : usuario.getAvatar() };
+        ImageView preview = new ImageView();
+        preview.setFitWidth(90);
+        preview.setFitHeight(90);
+        preview.setPreserveRatio(true);
+        preview.setClip(new Circle(45, 45, 45));
+
+        if (avatarSeleccionado[0] != null && !avatarSeleccionado[0].trim().isEmpty()) {
+            File archivo = new File(avatarSeleccionado[0]);
+            if (archivo.exists()) {
+                preview.setImage(new Image(archivo.toURI().toString(), true));
+            }
+        }
+
+        if (preview.getImage() == null) {
+            String iniciales = obtenerIniciales(usuario.getNombreCompleto());
+            javafx.scene.canvas.Canvas canvas = new Canvas(90, 90);
+            GraphicsContext g = canvas.getGraphicsContext2D();
+            g.setFill(Color.web("#7dd3fc"));
+            g.fillRoundRect(0, 0, 90, 90, 22, 22);
+            g.setFill(Color.WHITE);
+            g.setFont(javafx.scene.text.Font.font("System", 30));
+            g.fillText(iniciales, 25, 55);
+            WritableImage img = new WritableImage(90, 90);
+            canvas.snapshot(null, img);
+            preview.setImage(img);
+        }
+
+        Label lblAvatar = new Label("Foto actual");
+        lblAvatar.setStyle("-fx-text-fill: #a0a0a6; -fx-font-size: 12px;");
+
+        Button btnSeleccionarAvatar = new Button("Seleccionar foto");
+        btnSeleccionarAvatar.getStyleClass().add("btn-secundario");
+        btnSeleccionarAvatar.setOnAction(e -> {
+            FileChooser fileChooser = new FileChooser();
+            fileChooser.setTitle("Cambiar foto de perfil");
+            fileChooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("Imágenes", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"),
+                    new FileChooser.ExtensionFilter("Todos los archivos", "*.*")
+            );
+            File archivo = fileChooser.showOpenDialog(stage);
+            if (archivo != null) {
+                avatarSeleccionado[0] = archivo.toString();
+                preview.setImage(new Image(archivo.toURI().toString(), true));
+                lblAvatar.setText("Foto seleccionada");
+                lblAvatar.setStyle("-fx-text-fill: #7dd3fc; -fx-font-size: 12px; -fx-font-weight: bold;");
+            }
+        });
+
+        Label error = etiquetaError();
+
+        Runnable guardar = () -> {
+            try {
+                String nuevoNombre = nombre.getText() == null ? "" : nombre.getText().trim();
+                if (nuevoNombre.isEmpty()) {
+                    throw new IllegalArgumentException("Debe ingresar un nombre completo.");
+                }
+                usuario.setNombreCompleto(nuevoNombre);
+                usuario.setAvatar(avatarSeleccionado[0]);
+                bienvenida(usuario);
+            } catch (IllegalArgumentException e) {
+                error.setText("! " + e.getMessage());
+            }
+        };
+
+        VBox panel = panel(520,
+                tituloSeccion("// CONFIGURAR PERFIL"),
+                campo("NOMBRE COMPLETO", nombre),
+                new VBox(8,
+                        new Label("FOTO DE PERFIL"),
+                        new HBox(12, preview, btnSeleccionarAvatar, lblAvatar)),
+                error,
+                filaBotones(boton("GUARDAR CAMBIOS", guardar), boton("VOLVER", () -> bienvenida(usuario), "btn-secundario")));
+
+        mostrar(centrado(panel));
+    }
+
+    private ImageView crearAvatarView(String avatarPath, String nombreCompleto) {
+        ImageView avatar = new ImageView();
+        avatar.setFitWidth(74);
+        avatar.setFitHeight(74);
+        avatar.setPreserveRatio(true);
+        avatar.setClip(new Circle(37, 37, 37));
+
+        if (avatarPath != null && !avatarPath.trim().isEmpty()) {
+            File archivo = new File(avatarPath);
+            if (archivo.exists()) {
+                avatar.setImage(new Image(archivo.toURI().toString(), true));
+                return avatar;
+            }
+        }
+
+        String iniciales = obtenerIniciales(nombreCompleto);
+        javafx.scene.canvas.Canvas canvas = new Canvas(74, 74);
+        GraphicsContext g = canvas.getGraphicsContext2D();
+        g.setFill(Color.web("#7dd3fc"));
+        g.fillRoundRect(0, 0, 74, 74, 18, 18);
+        g.setFill(Color.WHITE);
+        g.setFont(javafx.scene.text.Font.font("System", 26));
+        g.fillText(iniciales, 22, 46);
+        WritableImage img = new WritableImage(74, 74);
+        canvas.snapshot(null, img);
+        avatar.setImage(img);
+        return avatar;
+    }
+
+    private String obtenerIniciales(String nombre) {
+        if (nombre == null || nombre.trim().isEmpty()) {
+            return "U";
+        }
+        String[] partes = nombre.trim().split("\\s+");
+        StringBuilder initials = new StringBuilder();
+        for (String parte : partes) {
+            if (!parte.isEmpty()) {
+                initials.append(parte.charAt(0));
+                if (initials.length() >= 2) {
+                    break;
+                }
+            }
+        }
+        return initials.length() == 0 ? "U" : initials.toString().toUpperCase();
+    }
+
+    private void bienvenida(UsuarioSistema sesion) {
+        sesionActual = sesion;
+        mostrarBarraReproductor(true);
+        Node vistaCatalogo = CatalogoView.crear(
+                sesion,
+                sistema.getCanciones(),
+                this::configurarPerfilUsuario,
+                this::reproducirCancion,
+                () -> {
+                    sesionActual = null;
+                    cancionActual = null;
+                    enReproduccion = false;
+                    ReproductorAudio.detener();
+                    mostrarBarraReproductor(false);
+                    menuPrincipal(null);
+                },
+                this::resolverImagenAlbum,
+                this::generarImagenFallback
+        );
+        mostrar(centrado(vistaCatalogo));
+    }
+
+    // ===============================================================
+    // PANTALLA DE REPRODUCCIÓN ESTILO IMAGEN ADJUNTADA
+    // ===============================================================
+
+    private void abrirPantallaReproduccionCompleta(Cancion cancion) {
+        mostrar(PantallaReproduccion.crear(
+                cancion,
+                () -> {
+                    if (sesionActual != null) bienvenida(sesionActual);
+                    else menuPrincipal(null);
+                },
+                () -> { anteriorCancion(); abrirPantallaReproduccionCompleta(cancionActual); },
+                this::togglePlayPause,
+                () -> { siguienteCancion(); abrirPantallaReproduccionCompleta(cancionActual); },
+                () -> enReproduccion
+        ));
+    }
+
+    private Image resolverImagenAlbum(Cancion cancion) {
+        return CaratulasAlbum.resolver(cancion);
+    }
+
+    private Image generarImagenFallback(String titulo) {
+        Canvas canvas = new Canvas(52, 52);
+        GraphicsContext g = canvas.getGraphicsContext2D();
+        g.setFill(Color.web("#7dd3fc"));
+        g.fillRoundRect(0, 0, 52, 52, 14, 14);
+        g.setFill(Color.web("#071217"));
+        g.setFont(javafx.scene.text.Font.font("System", javafx.scene.text.FontWeight.BOLD, 20));
+        String iniciales = obtenerIniciales(titulo);
+        g.fillText(iniciales, 14, 32);
+        WritableImage img = new WritableImage(52, 52);
+        canvas.snapshot(null, img);
+        return img;
+    }
+
+    // ===============================================================
+    // LÓGICA DE REPRODUCCIÓN REAL Y CONTRASEÑAS VISIBLES
+    // ===============================================================
+
+    private void reproducirCancion(Cancion c) {
+        cancionActual = c;
+        enReproduccion = true;
+        tiempoSegundos = 0;
+        ReproductorAudio.reproducirAudio(c.getRutaAudio());
+        if (ReproductorAudio.getUltimoError() != null) {
+            enReproduccion = false;
+            Alert alerta = new Alert(Alert.AlertType.WARNING, ReproductorAudio.getUltimoError(), ButtonType.OK);
+            alerta.setHeaderText("No se pudo iniciar la reproducción");
+            alerta.show();
+        }
+        actualizarTextosPlayer();
+        actualizarProgresoUI();
+    }
+
+    private void togglePlayPause() {
+        if (cancionActual == null) {
+            List<Cancion> canciones = sistema.getCanciones();
+            if (!canciones.isEmpty()) {
+                reproducirCancion(canciones.get(0));
+            }
+            return;
+        }
+
+        enReproduccion = !enReproduccion;
+        if (enReproduccion) {
+            ReproductorAudio.reanudar();
+        } else {
+            ReproductorAudio.pausar();
+        }
+        actualizarTextosPlayer();
+    }
+
+    private void anteriorCancion() {
+        List<Cancion> canciones = sistema.getCanciones();
+        if (canciones.isEmpty() || cancionActual == null) return;
+        int idx = canciones.indexOf(cancionActual);
+        int prevIdx = (idx - 1 + canciones.size()) % canciones.size();
+        Cancion siguiente = canciones.get(prevIdx);
+        reproducirCancion(siguiente);
+    }
+
+    private void siguienteCancion() {
+        List<Cancion> canciones = sistema.getCanciones();
+        if (canciones.isEmpty() || cancionActual == null) return;
+        int idx = canciones.indexOf(cancionActual);
+        int nextIdx = (idx + 1) % canciones.size();
+        Cancion siguiente = canciones.get(nextIdx);
+        reproducirCancion(siguiente);
+    }
+
+    private void actualizarTextosPlayer() {
+        if (cancionActual != null) {
+            lblTrackBottom.setText(cancionActual.getTitulo());
+            lblArtistBottom.setText(cancionActual.getArtista());
+        }
+        String symbol = enReproduccion ? "⏸" : "▶";
+        if (btnPlayPauseBottom != null) btnPlayPauseBottom.setText(symbol);
+    }
+
+    /** Campo de Contraseña con opción de clave visible (Ojo 👁). */
+    private HBox campoContraseniaConVisibilidad(String etiqueta) {
+        Label l = new Label(etiqueta);
+        l.getStyleClass().add("subtitulo");
+
+        PasswordField pf = new PasswordField();
+        pf.setPromptText("••••••••");
+        HBox.setHgrow(pf, Priority.ALWAYS);
+
+        TextField tf = new TextField();
+        tf.setManaged(false);
+        tf.setVisible(false);
+        HBox.setHgrow(tf, Priority.ALWAYS);
+
+        // Sincronizar contenidos entre PasswordField y TextField
+        pf.textProperty().bindBidirectional(tf.textProperty());
+
+        Button btnVer = new Button("👁");
+        btnVer.getStyleClass().add("btn-secundario");
+        btnVer.setStyle("-fx-padding: 6 12; -fx-font-size: 14px;");
+        btnVer.setTooltip(new Tooltip("Ver / Ocultar clave"));
+
+        btnVer.setOnAction(e -> {
+            if (pf.isVisible()) {
+                pf.setVisible(false);
+                pf.setManaged(false);
+                tf.setVisible(true);
+                tf.setManaged(true);
+                btnVer.setText("🔒");
+            } else {
+                tf.setVisible(false);
+                tf.setManaged(false);
+                pf.setVisible(true);
+                pf.setManaged(true);
+                btnVer.setText("👁");
+            }
+        });
+
+        HBox inputRow = new HBox(8, pf, tf, btnVer);
+        inputRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox container = new VBox(4, l, inputRow);
+        HBox resBox = new HBox(container);
+        HBox.setHgrow(container, Priority.ALWAYS);
+        resBox.setUserData(pf); // guarda referencia al campo
+        return resBox;
+    }
+
+    // ===============================================================
+    // HELPERS UI
+    // ===============================================================
+
+    private void mostrarBarraReproductor(boolean visible) {
+        if (barInferior == null) {
+            return;
+        }
+        barInferior.setVisible(visible);
+        barInferior.setManaged(visible);
+    }
+
+    private void mostrar(Node nodo) {
+        pantalla.getChildren().setAll(nodo);
+        FadeTransition fade = new FadeTransition(Duration.millis(250), nodo);
+        fade.setFromValue(0);
+        fade.setToValue(1);
+        fade.play();
+    }
+
+    private StackPane centrado(Node nodo) {
+        StackPane p = new StackPane(nodo);
+        p.setPadding(new Insets(20));
+        return p;
+    }
+
+    private VBox panel(double ancho, Node... hijos) {
+        VBox p = new VBox(16, hijos);
+        p.getStyleClass().add("tarjeta");
+        p.setMaxWidth(ancho);
+        p.setMaxHeight(Region.USE_PREF_SIZE);
+        return p;
+    }
+
+    private VBox campo(String etiqueta, Control control) {
+        Label l = new Label(etiqueta);
+        l.getStyleClass().add("subtitulo");
+        control.setMaxWidth(Double.MAX_VALUE);
+        return new VBox(4, l, control);
+    }
+
+    private Label tituloSeccion(String texto) {
+        Label l = new Label(texto);
+        l.getStyleClass().add("titulo-seccion");
+        return l;
+    }
+
+    private Label etiquetaError() {
+        Label l = new Label();
+        l.setStyle("-fx-text-fill: #ff453a; -fx-font-weight: bold;");
+        l.setWrapText(true);
+        return l;
+    }
+
+    private HBox filaBotones(Button... botones) {
+        HBox fila = new HBox(12, botones);
+        fila.setAlignment(Pos.CENTER_LEFT);
+        return fila;
+    }
+
+    private Button boton(String texto, Runnable accion, String... clasesExtra) {
+        Button b = new Button(texto);
+        b.getStyleClass().addAll(clasesExtra);
+        b.setMaxWidth(Double.MAX_VALUE);
+        b.setOnAction(e -> accion.run());
+        return b;
+    }
+
+    private void dibujarRejilla(Canvas c) {
+        double w = c.getWidth();
+        double h = c.getHeight();
+        GraphicsContext g = c.getGraphicsContext2D();
+        g.clearRect(0, 0, w, h);
+        g.setStroke(Color.rgb(255, 255, 255, 0.02));
+        g.setLineWidth(1);
+        for (double x = 0; x < w; x += 50) g.strokeLine(x, 0, x, h);
+        for (double y = 0; y < h; y += 50) g.strokeLine(0, y, w, y);
+    }
+}

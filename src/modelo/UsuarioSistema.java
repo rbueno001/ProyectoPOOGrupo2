@@ -1,3 +1,5 @@
+package modelo;
+
 public class UsuarioSistema {
 
     // Atributos
@@ -50,6 +52,11 @@ public class UsuarioSistema {
 
     // Metodos
     public boolean validarContrasenia() {
+        return esContraseniaValida(contrasenia);
+    }
+
+    // Regla de contrasenia reutilizable (la GUI puede validar sin crear un objeto)
+    public static boolean esContraseniaValida(String contrasenia) {
         if (contrasenia == null || contrasenia.length() < 8 || contrasenia.length() > 12) {
             return false;
         }
@@ -60,29 +67,25 @@ public class UsuarioSistema {
         boolean tieneEspecial = false;
 
         for (int i = 0; i < contrasenia.length(); i++) {
-            if (Character.isUpperCase(contrasenia.charAt(i))) {
+            char c = contrasenia.charAt(i);
+
+            if (Character.isUpperCase(c)) {
                 tieneMayuscula = true;
             }
 
-            if (Character.isLowerCase(contrasenia.charAt(i))) {
+            if (Character.isLowerCase(c)) {
                 tieneMinuscula = true;
             }
 
-            if (Character.isDigit(contrasenia.charAt(i))) {
+            if (Character.isDigit(c)) {
                 tieneNumero = true;
             }
 
-            if (!Character.isLetterOrDigit(contrasenia.charAt(i)) &&
-                    !Character.isWhitespace(contrasenia.charAt(i))) {
+            if (!Character.isLetterOrDigit(c) && !Character.isWhitespace(c)) {
                 tieneEspecial = true;
             }
         }
 
-        if (!tieneMayuscula) return false;
-        if (!tieneMinuscula) return false;
-        if (!tieneNumero) return false;
-        if (!tieneEspecial) return false;
-
-        return true;
+        return tieneMayuscula && tieneMinuscula && tieneNumero && tieneEspecial;
     }
 }
