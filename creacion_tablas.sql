@@ -1,3 +1,4 @@
+-- Ejecutar este script completo una sola vez en una instalación nueva.
 CREATE DATABASE bd_sistema_musical CHARACTER SET utf8mb4;
 USE bd_sistema_musical;
 
@@ -74,3 +75,40 @@ CREATE TABLE t_lista_canciones (
     FOREIGN KEY (id_usuario, id_cancion)
         REFERENCES t_compras(id_usuario, id_cancion)
 );
+
+-- Datos de prueba para la primera ejecución.
+-- Cuentas de demostración: admin, sramirez, fgonzalez y abueno.
+-- Contraseña de demostración: Cenfotec26!
+START TRANSACTION;
+
+INSERT INTO t_administradores VALUES
+    (1, 'Raquel Bueno', 'raquel@test.com', 'admin', '600000$FKg5tZNMnm7FdocSkNGKTw==$ESg/UF+vFb8DElDT+Veu5Rl6dMYyNBxFhRMhUIdZgSY=');
+
+INSERT INTO t_usuarios VALUES
+    (1, 'Santiago Ramirez Chamorro', '2000-01-01', 'Costarricense', '111111111', NULL, 'Santiago@test.com', 'sramirez', '600000$N1ZQblh0xe67moJ5tEylcg==$EwvmY3SryYvn0tEoVXEYHeMJFxxFuYRKgNhSFEBtOdk=', 4.99),
+    (2, 'Felipe Gonzalez Vargas', '2001-01-01', 'Costarricense', '2222222222', NULL, 'felipe@test.com', 'fgonzalez', '600000$suGK9w2TyTf/Wzoet6i9uQ==$k4//LTzFQWXdrIcq2aa3I34ZQFlRJF6eSkNj52WVoZs=', 4.00),
+    (3, 'Alexander Bueno', '2001-08-03', 'costarricense', '3333333333', '', 'alexander@test.com', 'abueno', '600000$WCexa+LcWl7HFfIKPcV3RA==$IWtPx5o53qdlMZ3JWFznZtPxYy2KNbkSZx7dSdxhrEs=', 4.52);
+
+INSERT INTO t_canciones VALUES
+    (1, 'Snowfall', 'Instrumental', 'Scott Buckley', 'Solista', 'Scott Buckley', '2018-12-20', 'Snowfall', 0.99, 'datos/audio/5617e660-9dbd-4c82-971f-198837dc19c7.mp3', 248, 'src/recursos/albumes/snowfall.png'),
+    (2, 'Titi Me Pregunto', 'Reggaeton', 'Bad Bunny', 'Solista', 'Bad Bunny', '2022-05-06', 'Un Verano Sin Ti', 1.99, 'src/recursos/audio/titi_me_pregunto.mp3', 182, 'src/recursos/albumes/titi_me_pregunto.png'),
+    (3, 'Not For Now', 'Jazz Fusion', 'corto.alto', 'Banda Jazz', 'corto.alto', '2021-11-26', 'Not For Now', 2.49, 'src/recursos/audio/not_for_now.mp3', 324, 'src/recursos/albumes/not_for_now.png'),
+    (4, 'Childhood', 'Instrumental', 'Scott Buckley', 'Solista', 'Scott Buckley', '2019-01-22', 'Childhood', 0.99, 'datos/audio/40820d47-7057-4e8e-8b6d-89e7718a55fb.mp3', 137, 'datos/caratulas/991d77f4-b94d-4afa-ae74-583500fd4dee.jpg');
+
+INSERT INTO t_compras VALUES
+    (2, 1, '2026-12-05 06:07:46', 0.99),
+    (3, 1, '2026-12-04 23:29:15', 0.99),
+    (3, 2, '2026-12-05 06:22:26', 1.99),
+    (3, 3, '2026-12-05 06:29:33', 2.49);
+
+INSERT INTO t_listas_reproduccion VALUES
+    (1, 3, 'Test', '2026-12-05 05:04:54'),
+    (2, 2, 'Felipe\'s playlist', '2026-12-05 06:08:48');
+
+INSERT INTO t_lista_canciones VALUES
+    (1, 3, 1),
+    (1, 3, 2),
+    (1, 3, 3),
+    (2, 2, 1);
+
+COMMIT;
