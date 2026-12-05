@@ -24,7 +24,10 @@ public final class CatalogoView {
     public static Node crear(UsuarioSistema sesion, List<Cancion> canciones,
                              Consumer<Usuario> editarPerfil, Consumer<Cancion> reproducir,
                              Runnable cerrarSesion, Function<Cancion, Image> resolverPortada,
-                             Function<String, Image> portadaAlternativa) {
+                             Function<String, Image> portadaAlternativa, Runnable agregarCancion,
+                             Consumer<Cancion> editarCancion,
+                             Consumer<Cancion> comprarCancion,
+                             Runnable abrirColeccion) {
         String rol = sesion instanceof Administrador ? "ADMINISTRADOR" : "USUARIO";
         Label hola = new Label("¡BIENVENIDO(A)!");
         hola.getStyleClass().add("titulo-seccion");
@@ -45,6 +48,11 @@ public final class CatalogoView {
             editar.getStyleClass().add("btn-secundario");
             editar.setOnAction(e -> editarPerfil.accept((Usuario) sesion));
             acciones.getChildren().add(editar);
+        } else if (sesion instanceof Administrador) {
+            Button agregar = new Button("Agregar canción");
+            agregar.getStyleClass().add("btn-secundario");
+            agregar.setOnAction(e -> agregarCancion.run());
+            acciones.getChildren().add(agregar);
         }
 
         Label titulo = new Label("🎵 CATÁLOGO MUSICAL");
@@ -102,6 +110,29 @@ public final class CatalogoView {
             Cancion seleccionada = lista.getSelectionModel().getSelectedItem();
             if (seleccionada != null) reproducir.accept(seleccionada);
         });
+        HBox botonesCancion = new HBox(8, reproducirSeleccionada);
+
+        if (sesion instanceof Usuario) {
+            Button comprarSeleccionada = new Button("COMPRAR CANCIÓN");
+            comprarSeleccionada.getStyleClass().add("btn-secundario");
+            comprarSeleccionada.disableProperty().bind(
+                    lista.getSelectionModel().selectedItemProperty().isNull());
+            comprarSeleccionada.setOnAction(e ->
+                    comprarCancion.accept(lista.getSelectionModel().getSelectedItem()));
+            Button coleccion = new Button("MI COLECCIÓN");
+            coleccion.getStyleClass().add("btn-secundario");
+            coleccion.setOnAction(e -> abrirColeccion.run());
+            botonesCancion.getChildren().addAll(comprarSeleccionada, coleccion);
+        } else if (sesion instanceof Administrador) {
+            Button editarSeleccionada = new Button("EDITAR CANCIÓN");
+            editarSeleccionada.getStyleClass().add("btn-secundario");
+            editarSeleccionada.disableProperty().bind(
+                    lista.getSelectionModel().selectedItemProperty().isNull());
+            editarSeleccionada.setOnAction(e ->
+                    editarCancion.accept(lista.getSelectionModel().getSelectedItem()));
+            botonesCancion.getChildren().add(editarSeleccionada);
+        }
+
         Button salir = new Button("CERRAR SESIÓN");
         salir.getStyleClass().add("btn-secundario");
         salir.setOnAction(e -> cerrarSesion.run());
@@ -110,7 +141,7 @@ public final class CatalogoView {
         cabecera.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(acciones, Priority.ALWAYS);
         VBox panel = new VBox(16, cabecera, titulo, subtitulo, lista,
-                new HBox(reproducirSeleccionada), new HBox(salir));
+                botonesCancion, new HBox(salir));
         panel.getStyleClass().add("tarjeta");
         panel.setMaxWidth(760);
         panel.setMaxHeight(Region.USE_PREF_SIZE);

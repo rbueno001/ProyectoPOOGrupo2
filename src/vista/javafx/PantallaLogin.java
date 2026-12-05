@@ -22,7 +22,6 @@ public final class PantallaLogin {
     public static Node crear(List<Usuario> usuarios,
                              Function<Usuario, ImageView> crearAvatar,
                              Consumer<Usuario> entrar,
-                             Consumer<Usuario> configurar,
                              Runnable accesoManual,
                              Runnable volver) {
         VBox contenido = new VBox(18);
@@ -32,8 +31,9 @@ public final class PantallaLogin {
         encabezado.setAlignment(Pos.CENTER_LEFT);
         Label logo = new Label("♫");
         logo.setStyle("-fx-text-fill: #7dd3fc; -fx-font-size: 28px; -fx-font-weight: bold;");
+
         VBox intro = new VBox(4);
-        Label titulo = new Label("// ACCESO A PERFILES");
+        Label titulo = new Label("ACCESO A PERFILES");
         titulo.getStyleClass().add("titulo-seccion");
         Label subtitulo = new Label("Selecciona un perfil e ingresa tu contraseña");
         subtitulo.getStyleClass().add("subtitulo");
@@ -43,6 +43,7 @@ public final class PantallaLogin {
         HBox perfiles = new HBox(18);
         perfiles.setAlignment(Pos.CENTER_LEFT);
         perfiles.setFillHeight(true);
+
         for (Usuario usuario : usuarios) {
             VBox tarjeta = new VBox(10);
             tarjeta.getStyleClass().add("perfil-tarjeta");
@@ -70,19 +71,14 @@ public final class PantallaLogin {
             btnEntrar.getStyleClass().add("btn-secundario");
             btnEntrar.setOnAction(e -> entrar.accept(usuario));
 
-            Button btnConfigurar = new Button("Configurar");
-            btnConfigurar.getStyleClass().add("btn-secundario");
-            btnConfigurar.setOnAction(e -> configurar.accept(usuario));
-
-            HBox acciones = new HBox(8, btnEntrar, btnConfigurar);
-            acciones.setAlignment(Pos.CENTER);
-            tarjeta.getChildren().addAll(avatar, nombre, etiquetaUsuario, acciones);
+            tarjeta.getChildren().addAll(avatar, nombre, etiquetaUsuario, btnEntrar);
             perfiles.getChildren().add(tarjeta);
         }
 
         Button btnManual = new Button("INICIAR CON USUARIO Y CONTRASEÑA");
         btnManual.getStyleClass().add("btn-secundario");
         btnManual.setOnAction(e -> accesoManual.run());
+
         Button btnVolver = new Button("VOLVER");
         btnVolver.getStyleClass().add("btn-secundario");
         btnVolver.setOnAction(e -> volver.run());
@@ -91,6 +87,7 @@ public final class PantallaLogin {
         panel.getStyleClass().add("tarjeta");
         panel.setMaxWidth(820);
         contenido.getChildren().add(panel);
+
         return contenido;
     }
 }

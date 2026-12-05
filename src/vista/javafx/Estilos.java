@@ -28,23 +28,23 @@ public final class Estilos {
 
     private static final String CSS = """
         .root {
-            -fx-font-family: 'Inter', 'SF Pro Display', 'Segoe UI', sans-serif;
-            -fx-font-size: 14px;
-            -fx-base: #07070a;
-            -fx-control-inner-background: #121217;
-            -fx-text-inner-color: #ffffff;
-            -fx-background-color: #000000;
-            -fx-background: linear-gradient(to bottom, #050507, #090b10 35%, #030405);
-        }
+                 -fx-font-family: 'Inter', 'SF Pro Display', 'Segoe UI', sans-serif;
+                 -fx-font-size: 14px;
+                 -fx-base: #07070a;
+                 -fx-control-inner-background: #121217;
+                 -fx-text-inner-color: #ffffff;
+                 -fx-background: #050507;
+                 -fx-background-color: linear-gradient(to bottom, #050507, #090b10 35%, #030405);
+             }
 
         .label {
             -fx-text-fill: #ffffff;
         }
 
         .raiz {
-            -fx-background-color: #000000;
-            -fx-background: linear-gradient(to bottom, #050507, #0b0d12 30%, #050608);
-        }
+                -fx-background: #050507;
+                -fx-background-color: linear-gradient(to bottom, #050507, #0b0d12 30%, #050608);
+            }
 
         /* ---------- Typography ---------- */
         .titulo {

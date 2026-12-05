@@ -14,19 +14,24 @@
         <javafx.version>21.0.5</javafx.version>
     </properties>
 
-    <dependencies>
-        <!-- Maven baja los jars de JavaFX solo (no hace falta instalar el SDK) -->
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-controls</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-media</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
-    </dependencies>
+<dependencies>
+    <!-- Maven baja los jars de JavaFX solo (no hace falta instalar el SDK) -->
+    <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-controls</artifactId>
+        <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-media</artifactId>
+        <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>com.mysql</groupId>
+        <artifactId>mysql-connector-j</artifactId>
+        <version>26.10.0</version>
+    </dependency>
+</dependencies>
 
     <build>
         <!-- Mantiene la estructura actual: src/app, src/modelo, ... -->

@@ -10,8 +10,8 @@ public class Album {
 
     // Constructor
     public Album(String nombre, String caratula) {
-        this.nombre = nombre;
-        this.caratula = caratula;
+        setNombre(nombre);
+        setCaratula(caratula);
         this.canciones = new ArrayList<>();
     }
 
@@ -30,18 +30,25 @@ public class Album {
 
     // Setters
     public void setNombre(String nombre) {
-        this.nombre = nombre;
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException("Debe ingresar el nombre del álbum.");
+        }
+        this.nombre = nombre.trim();
     }
 
     public void setCaratula(String caratula) {
-        this.caratula = caratula;
+        this.caratula = caratula == null ? "" : caratula;
     }
 
     public void setCanciones(ArrayList<Cancion> canciones) {
-        this.canciones = canciones;
+        if (canciones != null && canciones.contains(null)) {
+            throw new IllegalArgumentException("El álbum contiene una canción nula.");
+        }
+        this.canciones = canciones == null ? new ArrayList<>() : canciones;
     }
 
     // toString()
+    @Override
     public String toString() {
         return "Album: " + nombre +
                 "\nCaratula: " + caratula +

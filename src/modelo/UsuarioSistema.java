@@ -10,10 +10,10 @@ public class UsuarioSistema {
 
     // Constructor
     public UsuarioSistema(String nombreCompleto, String correoElectronico, String nombreUsuario, String contrasenia) {
-        this.nombreCompleto = nombreCompleto;
-        this.correoElectronico = correoElectronico;
-        this.nombreUsuario = nombreUsuario;
-        this.contrasenia = contrasenia;
+        setNombreCompleto(nombreCompleto);
+        setCorreoElectronico(correoElectronico);
+        setNombreUsuario(nombreUsuario);
+        setContrasenia(contrasenia);
     }
 
     // Getters
@@ -35,18 +35,34 @@ public class UsuarioSistema {
 
     // Setters
     public void setNombreCompleto(String nombreCompleto) {
-        this.nombreCompleto = nombreCompleto;
+        if (nombreCompleto == null || nombreCompleto.isBlank()) {
+            throw new IllegalArgumentException("Debe ingresar un nombre completo.");
+        }
+
+        this.nombreCompleto = nombreCompleto.trim();
     }
 
     public void setCorreoElectronico(String correoElectronico) {
-        this.correoElectronico = correoElectronico;
+        if (correoElectronico == null
+                || !correoElectronico.trim().matches("[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+")) {
+            throw new IllegalArgumentException("Debe ingresar un correo electrónico válido.");
+        }
+
+        this.correoElectronico = correoElectronico.trim();
     }
 
     public void setNombreUsuario(String nombreUsuario) {
+        if (nombreUsuario == null || nombreUsuario.isBlank()) {
+            throw new IllegalArgumentException("Debe ingresar un nombre de usuario.");
+        }
+
         this.nombreUsuario = nombreUsuario;
     }
 
     public void setContrasenia(String contrasenia) {
+        if (contrasenia == null || contrasenia.isBlank()) {
+            throw new IllegalArgumentException("Debe ingresar una contraseña.");
+        }
         this.contrasenia = contrasenia;
     }
 
@@ -87,5 +103,10 @@ public class UsuarioSistema {
         }
 
         return tieneMayuscula && tieneMinuscula && tieneNumero && tieneEspecial;
+    }
+
+    @Override
+    public String toString() {
+        return "Usuario del sistema: " + nombreCompleto + " (" + nombreUsuario + ")";
     }
 }

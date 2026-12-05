@@ -1,6 +1,8 @@
 package modelo;
 
 import java.util.ArrayList;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 public class ListaReproduccion {
 
     // Atributos
@@ -11,10 +13,10 @@ public class ListaReproduccion {
 
     // Constructor
     public ListaReproduccion(ArrayList<Cancion> canciones, String fechaCreacion, String nombre, double calificacion) {
-        this.canciones = canciones;
-        this.fechaCreacion = fechaCreacion;
-        this.nombre = nombre;
-        this.calificacion = calificacion;
+        setFechaCreacion(fechaCreacion);
+        setNombre(nombre);
+        setCalificacion(calificacion);
+        setCanciones(canciones);
     }
 
     // Getters
@@ -36,19 +38,35 @@ public class ListaReproduccion {
 
     // Setters
     public void setCanciones(ArrayList<Cancion> canciones) {
-        this.canciones = canciones;
-        this.calificacion = calcularCalificacion();
+        if (canciones != null && canciones.contains(null)) {
+            throw new IllegalArgumentException("La lista contiene una canción nula.");
+        }
+        this.canciones = canciones == null ? new ArrayList<>() : canciones;
+        calcularCalificacion();
     }
 
     public void setFechaCreacion(String fechaCreacion) {
-        this.fechaCreacion = fechaCreacion;
+        if (fechaCreacion == null || fechaCreacion.isBlank()) {
+            throw new IllegalArgumentException("Debe ingresar la fecha de creación de la lista.");
+        }
+        try {
+            this.fechaCreacion = LocalDate.parse(fechaCreacion.trim()).toString();
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Ingrese una fecha de creación válida (AAAA-MM-DD).", e);
+        }
     }
 
     public void setNombre(String nombre) {
-        this.nombre = nombre;
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException("Debe ingresar el nombre de la lista.");
+        }
+        this.nombre = nombre.trim();
     }
 
     public void setCalificacion(double calificacion) {
+        if (!Double.isFinite(calificacion) || calificacion < 0 || calificacion > 5) {
+            throw new IllegalArgumentException("La calificación debe estar entre 0.0 y 5.0.");
+        }
         this.calificacion = calificacion;
     }
 
@@ -70,6 +88,7 @@ public class ListaReproduccion {
     }
 
     // toString()
+    @Override
     public String toString() {
         return "Lista de reproduccion: " + nombre +
                 "\nCanciones: " + canciones +

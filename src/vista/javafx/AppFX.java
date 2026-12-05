@@ -1,14 +1,17 @@
 package vista.javafx;
 
+import cr.ac.ucenfotec.dl.daos.DAOListaReproduccion.ListaGuardada;
 import javafx.animation.Animation;
 import javafx.animation.FadeTransition;
 import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -16,21 +19,26 @@ import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.media.Media;
+import javafx.scene.media.MediaException;
+import javafx.scene.media.MediaPlayer;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
-
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-
-import java.io.File;
+import javafx.stage.StageStyle;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
+import modelo.Album;
 import modelo.Cancion;
 import modelo.Usuario;
 import modelo.UsuarioSistema;
 import servicio.SistemaMusical;
 
+import java.io.File;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -62,19 +70,22 @@ public class AppFX extends Application {
     @Override
     public void start(Stage stage) {
         this.stage = stage;
+        stage.initStyle(StageStyle.UNDECORATED);
+        stage.setTitle("OOPmusic");
         BorderPane raiz = new BorderPane();
         raiz.getStyleClass().add("raiz");
+        raiz.setTop(crearBarraVentana());
 
         // Fondo dinamico canvas
         Canvas fondo = new Canvas();
         fondo.setManaged(false);
-        fondo.widthProperty().bind(raiz.widthProperty());
-        fondo.heightProperty().bind(raiz.heightProperty());
         fondo.widthProperty().addListener(o -> dibujarRejilla(fondo));
         fondo.heightProperty().addListener(o -> dibujarRejilla(fondo));
 
         pantalla = new StackPane();
         StackPane contenedorCentral = new StackPane(fondo, pantalla);
+        fondo.widthProperty().bind(contenedorCentral.widthProperty());
+        fondo.heightProperty().bind(contenedorCentral.heightProperty());
         raiz.setCenter(contenedorCentral);
 
         // Barra inferior de reproduccion compacta y centrada
@@ -90,8 +101,7 @@ public class AppFX extends Application {
 
         Scene scene = new Scene(raiz, 1050, 750);
         Estilos.aplicar(scene);
-
-        stage.setTitle("OOPmusic");
+        habilitarRedimensionamiento(scene);
         stage.setMinWidth(800);
         stage.setMinHeight(650);
         stage.setScene(scene);
@@ -99,6 +109,123 @@ public class AppFX extends Application {
 
         iniciarTimelineReproductor();
         menuPrincipal(null);
+    }
+
+    private HBox crearBarraVentana() {
+        Label titulo = new Label(stage.getTitle());
+        titulo.setStyle("-fx-text-fill: #f5f5f5; -fx-font-size: 12px;");
+        titulo.setMouseTransparent(true);
+
+        HBox zonaArrastre = new HBox(titulo);
+        zonaArrastre.setAlignment(Pos.CENTER_LEFT);
+        zonaArrastre.setPadding(new Insets(0, 12, 0, 12));
+        HBox.setHgrow(zonaArrastre, Priority.ALWAYS);
+
+        double[] offset = new double[2];
+        zonaArrastre.setOnMousePressed(e -> {
+            offset[0] = e.getScreenX() - stage.getX();
+            offset[1] = e.getScreenY() - stage.getY();
+        });
+        zonaArrastre.setOnMouseDragged(e -> {
+            if (e.isPrimaryButtonDown() && !stage.isMaximized()) {
+                stage.setX(e.getScreenX() - offset[0]);
+                stage.setY(e.getScreenY() - offset[1]);
+            }
+        });
+        zonaArrastre.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
+                stage.setMaximized(!stage.isMaximized());
+            }
+        });
+
+        Button minimizar = botonVentana("−", "Minimizar", () -> stage.setIconified(true));
+        Button maximizar = botonVentana("□", "Maximizar", () -> stage.setMaximized(!stage.isMaximized()));
+        stage.maximizedProperty().addListener((obs, anterior, maximizada) -> {
+            maximizar.setText(maximizada ? "❐" : "□");
+            maximizar.getTooltip().setText(maximizada ? "Restaurar" : "Maximizar");
+            maximizar.setAccessibleText(maximizar.getTooltip().getText());
+        });
+        Button cerrar = botonVentana("×", "Cerrar", stage::close);
+        HBox barra = new HBox(zonaArrastre, minimizar, maximizar, cerrar);
+        barra.setStyle("-fx-background-color: #000000;");
+        return barra;
+    }
+
+    private Button botonVentana(String texto, String descripcion, Runnable accion) {
+        Button boton = new Button(texto);
+        boton.setPrefSize(44, 32);
+        boton.setMinSize(44, 32);
+        boton.setTooltip(new Tooltip(descripcion));
+        boton.setAccessibleText(descripcion);
+        String estilo = "-fx-text-fill: white; -fx-font-size: 14px; -fx-padding: 0;"
+                + " -fx-background-radius: 0; -fx-background-color: ";
+        boton.styleProperty().bind(javafx.beans.binding.Bindings.when(boton.hoverProperty())
+                .then(estilo + "#242424;").otherwise(estilo + "transparent;"));
+        boton.setOnAction(e -> accion.run());
+        return boton;
+    }
+
+    private void habilitarRedimensionamiento(Scene escena) {
+        double[] inicio = new double[6];
+        escena.addEventFilter(MouseEvent.MOUSE_MOVED, e -> escena.setCursor(cursorBorde(escena, e)));
+        escena.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            Cursor cursor = cursorBorde(escena, e);
+            escena.setCursor(cursor);
+            if (e.getButton() != MouseButton.PRIMARY || cursor == Cursor.DEFAULT) {
+                return;
+            }
+            inicio[0] = e.getScreenX();
+            inicio[1] = e.getScreenY();
+            inicio[2] = stage.getX();
+            inicio[3] = stage.getY();
+            inicio[4] = stage.getWidth();
+            inicio[5] = stage.getHeight();
+            e.consume();
+        });
+        escena.addEventFilter(MouseEvent.MOUSE_DRAGGED, e -> {
+            Cursor cursor = escena.getCursor();
+            if (!e.isPrimaryButtonDown() || cursor == Cursor.DEFAULT || stage.isMaximized()) {
+                return;
+            }
+            boolean oeste = cursor == Cursor.W_RESIZE || cursor == Cursor.NW_RESIZE || cursor == Cursor.SW_RESIZE;
+            boolean este = cursor == Cursor.E_RESIZE || cursor == Cursor.NE_RESIZE || cursor == Cursor.SE_RESIZE;
+            boolean norte = cursor == Cursor.N_RESIZE || cursor == Cursor.NW_RESIZE || cursor == Cursor.NE_RESIZE;
+            boolean sur = cursor == Cursor.S_RESIZE || cursor == Cursor.SW_RESIZE || cursor == Cursor.SE_RESIZE;
+            if (oeste || este) {
+                double cambio = (e.getScreenX() - inicio[0]) * (oeste ? -1 : 1);
+                double ancho = Math.max(stage.getMinWidth(), inicio[4] + cambio);
+                if (oeste) {
+                    stage.setX(inicio[2] + inicio[4] - ancho);
+                }
+                stage.setWidth(ancho);
+            }
+            if (norte || sur) {
+                double cambio = (e.getScreenY() - inicio[1]) * (norte ? -1 : 1);
+                double alto = Math.max(stage.getMinHeight(), inicio[5] + cambio);
+                if (norte) {
+                    stage.setY(inicio[3] + inicio[5] - alto);
+                }
+                stage.setHeight(alto);
+            }
+            e.consume();
+        });
+        escena.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> escena.setCursor(cursorBorde(escena, e)));
+    }
+
+    private Cursor cursorBorde(Scene escena, MouseEvent evento) {
+        if (stage.isMaximized()) {
+            return Cursor.DEFAULT;
+        }
+        double borde = 5;
+        boolean oeste = evento.getSceneX() < borde;
+        boolean este = evento.getSceneX() >= escena.getWidth() - borde;
+        if (evento.getSceneY() < borde) {
+            return oeste ? Cursor.NW_RESIZE : este ? Cursor.NE_RESIZE : Cursor.N_RESIZE;
+        }
+        if (evento.getSceneY() >= escena.getHeight() - borde) {
+            return oeste ? Cursor.SW_RESIZE : este ? Cursor.SE_RESIZE : Cursor.S_RESIZE;
+        }
+        return oeste ? Cursor.W_RESIZE : este ? Cursor.E_RESIZE : Cursor.DEFAULT;
     }
 
     private void iniciarTimelineReproductor() {
@@ -122,7 +249,8 @@ public class AppFX extends Application {
                     actualizarTextosPlayer();
                 }
                 double duracionReal = ReproductorAudio.getDuracionSegundos();
-                int duracionTotal = duracionReal > 0 ? (int) Math.round(duracionReal) : cancionActual.getDuracionSegundos();
+                int duracionTotal = duracionReal > 0
+                        ? (int) Math.round(duracionReal) : cancionActual.getDuracionSegundos();
                 if (ReproductorAudio.isReproduciendo()) {
                     tiempoSegundos = (int) Math.round(ReproductorAudio.getTiempoActualSegundos());
                     if (duracionTotal > 0 && tiempoSegundos >= duracionTotal) {
@@ -140,7 +268,8 @@ public class AppFX extends Application {
         if (cancionActual == null) return;
 
         double duracionReal = ReproductorAudio.getDuracionSegundos();
-        int duracionTotal = duracionReal > 0 ? (int) Math.round(duracionReal) : cancionActual.getDuracionSegundos();
+        int duracionTotal = duracionReal > 0
+                ? (int) Math.round(duracionReal) : cancionActual.getDuracionSegundos();
         int tiempoActual = Math.max(0, Math.min(tiempoSegundos, duracionTotal));
         String tStr = formatearTiempo(tiempoActual);
         String totalStr = formatearTiempo(duracionTotal);
@@ -211,13 +340,12 @@ public class AppFX extends Application {
 
         Label iconVol = new Label("🔊");
         Slider sliderVol = new Slider(0, 100, 80);
-        
+
         sliderVol.setMinWidth(75);
         sliderVol.setPrefWidth(75);
         sliderVol.setMaxWidth(75);
         sliderVol.setMinSize(75, 18);
         sliderVol.setMaxSize(75, 18);
-
         HBox.setHgrow(sliderVol, Priority.NEVER);
 
         sliderVol.valueProperty().addListener((obs, oldV, newV) ->
@@ -231,16 +359,13 @@ public class AppFX extends Application {
         });
 
         HBox volBox = new HBox(6, iconVol, sliderVol, btnPantallaCompleta);
-
         volBox.setMinWidth(Region.USE_PREF_SIZE);
         volBox.setPrefWidth(145);
         volBox.setMaxWidth(145);
         HBox.setHgrow(volBox, Priority.NEVER);
-
         volBox.setAlignment(Pos.CENTER_RIGHT);
 
         controles.getChildren().addAll(infoTrack, ctrlCenter, volBox);
-
         controles.setMinWidth(Region.USE_PREF_SIZE);
         controles.setPrefWidth(724);
         controles.setMaxWidth(724);
@@ -257,7 +382,6 @@ public class AppFX extends Application {
         sliderProgreso.setMaxWidth(Double.MAX_VALUE);
         sliderProgreso.setMinHeight(18);
         sliderProgreso.setMaxHeight(18);
-
         HBox.setHgrow(sliderProgreso, Priority.ALWAYS);
 
         sliderProgreso.getStyleClass().add("slider-progreso-player");
@@ -287,6 +411,7 @@ public class AppFX extends Application {
         bar.setMaxWidth(900);
         bar.setFillWidth(true);
         bar.getChildren().addAll(controles, progreso);
+
         HBox contenedor = new HBox(bar);
         contenedor.setAlignment(Pos.CENTER);
         contenedor.setFillHeight(true);
@@ -314,14 +439,10 @@ public class AppFX extends Application {
         Label titulo = new Label("OOPmusic");
         titulo.getStyleClass().add("titulo");
 
-        Label sub = new Label("Tu biblioteca musical en un solo lugar");
+        Label sub = new Label("Tu biblioteca musical en un solo lugar.");
         sub.getStyleClass().add("subtitulo");
 
         boolean hayAdmin = sistema.hayAdministrador();
-        Label estado = new Label(hayAdmin
-                ? "[ SISTEMA LISTO ]"
-                : "[ ! ] NO HAY ADMINISTRADOR: REGISTRE UNO PRIMERO");
-        estado.getStyleClass().add(hayAdmin ? "ok" : "aviso");
 
         Button bLogin = boton("INICIAR SESIÓN", this::login);
         Button bUsuario = boton("REGISTRAR USUARIO", this::registroUsuario);
@@ -332,7 +453,12 @@ public class AppFX extends Application {
         VBox botones = new VBox(14, bLogin, bUsuario, bAdmin, bSalir);
         botones.setMaxWidth(360);
 
-        VBox contenido = new VBox(18, titulo, sub, estado);
+        VBox contenido = new VBox(18, titulo, sub);
+        if (!hayAdmin) {
+            Label aviso = new Label("Primero debe registrar un administrador.");
+            aviso.getStyleClass().add("aviso");
+            contenido.getChildren().add(aviso);
+        }
         if (mensajeOk != null) {
             Label ok = new Label("> " + mensajeOk);
             ok.getStyleClass().add("ok");
@@ -348,10 +474,10 @@ public class AppFX extends Application {
         TextField nombre = new TextField();
         TextField correo = new TextField();
         TextField usuario = new TextField();
-        
+
         HBox passBox = campoContraseniaConVisibilidad("CONTRASEÑA");
         PasswordField pass = (PasswordField) passBox.getUserData();
-        
+
         HBox confirmBox = campoContraseniaConVisibilidad("CONFIRMAR CONTRASEÑA");
         PasswordField confirm = (PasswordField) confirmBox.getUserData();
 
@@ -368,14 +494,15 @@ public class AppFX extends Application {
         };
 
         VBox panel = panel(480,
-                tituloSeccion("// NUEVO ADMINISTRADOR"),
+                tituloSeccion("NUEVO ADMINISTRADOR"),
                 campo("NOMBRE COMPLETO", nombre),
                 campo("CORREO ELECTRÓNICO", correo),
                 campo("NOMBRE DE USUARIO", usuario),
                 passBox,
                 confirmBox,
                 error,
-                filaBotones(boton("CREAR ADMINISTRADOR", crear), boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
+                filaBotones(boton("CREAR ADMINISTRADOR", crear),
+                        boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
 
         mostrar(centrado(panel));
     }
@@ -478,10 +605,11 @@ public class AppFX extends Application {
         grid.add(avatarField, 0, 4, 2, 1);
 
         VBox panel = panel(760,
-                tituloSeccion("// NUEVO USUARIO"),
+                tituloSeccion("NUEVO USUARIO"),
                 grid,
                 error,
-                filaBotones(boton("CREAR CUENTA", crear), boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
+                filaBotones(boton("CREAR CUENTA", crear),
+                        boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
 
         ScrollPane scroll = new ScrollPane(centrado(panel));
         scroll.setFitToWidth(true);
@@ -493,19 +621,20 @@ public class AppFX extends Application {
             loginManual();
             return;
         }
+
         Node vistaLogin = PantallaLogin.crear(
                 sistema.getUsuarios(),
                 usuario -> crearAvatarView(usuario.getAvatar(), usuario.getNombreCompleto()),
-                usuario -> autenticarPerfil(usuario, false),
-                usuario -> autenticarPerfil(usuario, true),
+                this::autenticarPerfil,
                 this::loginManual,
                 () -> menuPrincipal(null)
         );
         mostrar(centrado(vistaLogin));
     }
 
-    private void autenticarPerfil(Usuario usuario, boolean editar) {
-        Dialog<String> dialogo = new Dialog<>();
+    private void autenticarPerfil(Usuario usuario) {
+        Dialog<Void> dialogo = new Dialog<>();
+        dialogo.initStyle(StageStyle.UNDECORATED);
         dialogo.initOwner(stage);
         dialogo.setTitle("Verificación de identidad");
         dialogo.setHeaderText(null);
@@ -531,25 +660,38 @@ public class AppFX extends Application {
         dialogo.getDialogPane().setContent(contenido);
         dialogo.getDialogPane().getStyleClass().add("dialogo-identidad");
         dialogo.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        dialogo.setResultConverter(boton -> boton == ButtonType.OK ? password.getText() : null);
         dialogo.setOnShown(evento -> {
             Scene escenaDialogo = dialogo.getDialogPane().getScene();
-            if (escenaDialogo != null && !escenaDialogo.getStylesheets().containsAll(stage.getScene().getStylesheets())) {
+            if (escenaDialogo != null
+                    && !escenaDialogo.getStylesheets().containsAll(stage.getScene().getStylesheets())) {
                 escenaDialogo.getStylesheets().addAll(stage.getScene().getStylesheets());
             }
             password.requestFocus();
         });
-        dialogo.showAndWait().ifPresent(clave -> {
+
+        Label error = etiquetaError();
+        error.setWrapText(true);
+        contenido.getChildren().add(error);
+
+        Node botonAceptar = dialogo.getDialogPane().lookupButton(ButtonType.OK);
+        botonAceptar.addEventFilter(javafx.event.ActionEvent.ACTION, evento -> {
+            evento.consume();
+
+            UsuarioSistema autenticado;
             try {
-                UsuarioSistema autenticado = sistema.iniciarSesion(usuario.getNombreUsuario(), clave);
-                if (editar && autenticado instanceof Usuario) configurarPerfilUsuario((Usuario) autenticado);
-                else bienvenida(autenticado);
+                autenticado = sistema.iniciarSesion(usuario.getNombreUsuario(), password.getText());
             } catch (IllegalArgumentException | IllegalStateException ex) {
-                Alert alerta = new Alert(Alert.AlertType.ERROR, ex.getMessage(), ButtonType.OK);
-                alerta.setHeaderText("No se pudo verificar la contraseña");
-                alerta.showAndWait();
+                error.setText(ex.getMessage());
+                password.selectAll();
+                password.requestFocus();
+                return;
             }
+
+            dialogo.close();
+            bienvenida(autenticado);
         });
+
+        dialogo.showAndWait();
     }
 
     private void loginManual() {
@@ -568,11 +710,12 @@ public class AppFX extends Application {
         };
 
         VBox panel = panel(460,
-                tituloSeccion("// ACCESO AL SISTEMA"),
+                tituloSeccion("ACCESO AL SISTEMA"),
                 campo("NOMBRE DE USUARIO", usuario),
                 passBox,
                 error,
-                filaBotones(boton("ENTRAR", entrar), boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
+                filaBotones(boton("ENTRAR", entrar),
+                        boton("VOLVER", () -> menuPrincipal(null), "btn-secundario")));
 
         mostrar(centrado(panel));
     }
@@ -580,6 +723,22 @@ public class AppFX extends Application {
     private void configurarPerfilUsuario(Usuario usuario) {
         TextField nombre = new TextField(usuario.getNombreCompleto());
         nombre.setPromptText("Nombre completo");
+        TextField nacimiento = new TextField(usuario.getFechaNacimiento().toString());
+        nacimiento.setPromptText("AAAA-MM-DD");
+        TextField nacionalidad = new TextField(usuario.getNacionalidad());
+        TextField cedula = new TextField(usuario.getCedula());
+        TextField correo = new TextField(usuario.getCorreoElectronico());
+        TextField nombreUsuario = new TextField(usuario.getNombreUsuario());
+
+        CheckBox cambiarContrasenia = new CheckBox("Cambiar contraseña");
+        cambiarContrasenia.setStyle("-fx-text-fill: white;");
+        PasswordField actual = new PasswordField();
+        PasswordField nueva = new PasswordField();
+        PasswordField confirmacion = new PasswordField();
+        VBox camposContrasenia = new VBox(10, campo("CONTRASEÑA ACTUAL", actual),
+                campo("NUEVA CONTRASEÑA", nueva), campo("CONFIRMAR CONTRASEÑA", confirmacion));
+        camposContrasenia.visibleProperty().bind(cambiarContrasenia.selectedProperty());
+        camposContrasenia.managedProperty().bind(camposContrasenia.visibleProperty());
 
         final String[] avatarSeleccionado = { usuario.getAvatar() == null ? "" : usuario.getAvatar() };
         ImageView preview = new ImageView();
@@ -597,7 +756,7 @@ public class AppFX extends Application {
 
         if (preview.getImage() == null) {
             String iniciales = obtenerIniciales(usuario.getNombreCompleto());
-            javafx.scene.canvas.Canvas canvas = new Canvas(90, 90);
+            Canvas canvas = new Canvas(90, 90);
             GraphicsContext g = canvas.getGraphicsContext2D();
             g.setFill(Color.web("#7dd3fc"));
             g.fillRoundRect(0, 0, 90, 90, 22, 22);
@@ -630,32 +789,54 @@ public class AppFX extends Application {
             }
         });
 
+        Button quitarAvatar = boton("Quitar foto", () -> {
+            avatarSeleccionado[0] = "";
+            preview.setImage(crearAvatarView("", nombre.getText()).getImage());
+            lblAvatar.setText("Sin foto");
+        }, "btn-secundario");
+
         Label error = etiquetaError();
 
         Runnable guardar = () -> {
             try {
-                String nuevoNombre = nombre.getText() == null ? "" : nombre.getText().trim();
-                if (nuevoNombre.isEmpty()) {
-                    throw new IllegalArgumentException("Debe ingresar un nombre completo.");
+                LocalDate fechaNacimiento = LocalDate.parse(nacimiento.getText().trim());
+                boolean cambia = cambiarContrasenia.isSelected();
+                if (cambia && (actual.getText().isEmpty() || nueva.getText().isEmpty()
+                        || confirmacion.getText().isEmpty())) {
+                    throw new IllegalArgumentException("Complete los tres campos de contraseña.");
                 }
-                usuario.setNombreCompleto(nuevoNombre);
-                usuario.setAvatar(avatarSeleccionado[0]);
+                sistema.actualizarPerfil(usuario, nombre.getText(), fechaNacimiento, nacionalidad.getText(),
+                        cedula.getText(), avatarSeleccionado[0], correo.getText(), nombreUsuario.getText(),
+                        cambia ? actual.getText() : "", cambia ? nueva.getText() : "",
+                        cambia ? confirmacion.getText() : "");
                 bienvenida(usuario);
-            } catch (IllegalArgumentException e) {
+            } catch (java.time.format.DateTimeParseException e) {
+                error.setText("! Ingrese una fecha de nacimiento válida (AAAA-MM-DD).");
+            } catch (IllegalArgumentException | IllegalStateException e) {
                 error.setText("! " + e.getMessage());
             }
         };
 
         VBox panel = panel(520,
-                tituloSeccion("// CONFIGURAR PERFIL"),
+                tituloSeccion("CONFIGURAR PERFIL"),
                 campo("NOMBRE COMPLETO", nombre),
+                campo("FECHA DE NACIMIENTO (AAAA-MM-DD)", nacimiento),
+                campo("NACIONALIDAD", nacionalidad),
+                campo("CÉDULA O IDENTIFICACIÓN", cedula),
+                campo("CORREO ELECTRÓNICO", correo),
+                campo("NOMBRE DE USUARIO", nombreUsuario),
                 new VBox(8,
                         new Label("FOTO DE PERFIL"),
-                        new HBox(12, preview, btnSeleccionarAvatar, lblAvatar)),
+                        new HBox(12, preview, new VBox(8, btnSeleccionarAvatar, quitarAvatar), lblAvatar)),
+                cambiarContrasenia,
+                camposContrasenia,
                 error,
-                filaBotones(boton("GUARDAR CAMBIOS", guardar), boton("VOLVER", () -> bienvenida(usuario), "btn-secundario")));
+                filaBotones(boton("GUARDAR CAMBIOS", guardar),
+                        boton("VOLVER", () -> bienvenida(usuario), "btn-secundario")));
 
-        mostrar(centrado(panel));
+        ScrollPane scrollPerfil = new ScrollPane(centrado(panel));
+        scrollPerfil.setFitToWidth(true);
+        mostrar(scrollPerfil);
     }
 
     private ImageView crearAvatarView(String avatarPath, String nombreCompleto) {
@@ -674,7 +855,7 @@ public class AppFX extends Application {
         }
 
         String iniciales = obtenerIniciales(nombreCompleto);
-        javafx.scene.canvas.Canvas canvas = new Canvas(74, 74);
+        Canvas canvas = new Canvas(74, 74);
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.setFill(Color.web("#7dd3fc"));
         g.fillRoundRect(0, 0, 74, 74, 18, 18);
@@ -721,7 +902,11 @@ public class AppFX extends Application {
                     menuPrincipal(null);
                 },
                 this::resolverImagenAlbum,
-                this::generarImagenFallback
+                this::generarImagenFallback,
+                this::mostrarFormularioCancion,
+                this::mostrarFormularioCancion,
+                this::comprarCancion,
+                this::mostrarColeccion
         );
         mostrar(centrado(vistaCatalogo));
     }
@@ -729,6 +914,395 @@ public class AppFX extends Application {
     // ===============================================================
     // PANTALLA DE REPRODUCCIÓN ESTILO IMAGEN ADJUNTADA
     // ===============================================================
+
+    private void mostrarColeccion() {
+        List<Cancion> cancionesCompradas;
+        try {
+            cancionesCompradas = sistema.listarColeccion(sesionActual);
+        } catch (Exception e) {
+            Alert error = new Alert(Alert.AlertType.ERROR,
+                    "No se pudo consultar la colección en MySQL.", ButtonType.OK);
+            error.initOwner(stage);
+            error.showAndWait();
+            return;
+        }
+
+        ListView<Cancion> lista = new ListView<>();
+        lista.getItems().setAll(cancionesCompradas);
+        lista.setPlaceholder(new Label("Todavía no has comprado canciones."));
+        lista.setPrefHeight(280);
+        lista.getStyleClass().add("catalogo-lista");
+        lista.setCellFactory(vista -> new ListCell<>() {
+            @Override
+            protected void updateItem(Cancion cancion, boolean vacio) {
+                super.updateItem(cancion, vacio);
+                setText(vacio || cancion == null
+                        ? null : cancion.getTitulo() + " — " + cancion.getArtista());
+            }
+        });
+
+        Button reproducir = boton("REPRODUCIR", () ->
+                reproducirCancion(lista.getSelectionModel().getSelectedItem()));
+        reproducir.disableProperty().bind(
+                lista.getSelectionModel().selectedItemProperty().isNull());
+
+        Button volver = boton("VOLVER AL CATÁLOGO", () -> bienvenida(sesionActual),
+                "btn-secundario");
+        Button agregarALista = boton("AGREGAR A LISTA",
+                () -> agregarCancionALista(lista.getSelectionModel().getSelectedItem()), "btn-secundario");
+        agregarALista.disableProperty().bind(lista.getSelectionModel().selectedItemProperty().isNull());
+        Button misListas = boton("MIS LISTAS", this::mostrarMisListas, "btn-secundario");
+        mostrar(centrado(panel(760, tituloSeccion("MI COLECCIÓN"), lista,
+                filaBotones(reproducir, agregarALista), filaBotones(misListas, volver))));
+    }
+
+    private void mostrarMisListas() {
+        try {
+            ListView<ListaGuardada> listas = new ListView<>();
+            listas.getItems().setAll(sistema.listarListasPersonales(sesionActual));
+            listas.setPlaceholder(new Label("Todavía no has creado listas."));
+            listas.setPrefHeight(260);
+            listas.getStyleClass().add("catalogo-lista");
+
+            Button abrir = boton("ABRIR LISTA",
+                    () -> mostrarContenidoLista(listas.getSelectionModel().getSelectedItem()));
+            abrir.disableProperty().bind(listas.getSelectionModel().selectedItemProperty().isNull());
+            Button crear = boton("CREAR LISTA", this::crearListaPersonal, "btn-secundario");
+            Button volver = boton("VOLVER", this::mostrarColeccion, "btn-secundario");
+
+            mostrar(centrado(panel(760, tituloSeccion("MIS LISTAS DE REPRODUCCIÓN"), listas,
+                    filaBotones(abrir, crear, volver))));
+        } catch (Exception e) {
+            mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudieron consultar las listas.");
+        }
+    }
+
+    private void crearListaPersonal() {
+        TextInputDialog dialogo = new TextInputDialog();
+        dialogo.initOwner(stage);
+        dialogo.setTitle("Crear lista");
+        dialogo.setHeaderText("Escribe el nombre de la lista");
+        dialogo.showAndWait().ifPresent(nombre -> {
+            try {
+                sistema.crearListaPersonal(sesionActual, nombre);
+                mostrarMisListas();
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                mostrarMensajeLista(Alert.AlertType.WARNING, e.getMessage());
+            } catch (Exception e) {
+                mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudo guardar la lista.");
+            }
+        });
+    }
+
+    private void agregarCancionALista(Cancion cancion) {
+        try {
+            List<ListaGuardada> listas = sistema.listarListasPersonales(sesionActual);
+            if (listas.isEmpty()) {
+                mostrarMensajeLista(Alert.AlertType.INFORMATION, "Primero crea una lista.");
+                mostrarMisListas();
+                return;
+            }
+
+            ChoiceDialog<ListaGuardada> dialogo = new ChoiceDialog<>(listas.get(0), listas);
+            dialogo.initOwner(stage);
+            dialogo.setTitle("Agregar a lista");
+            dialogo.setHeaderText(cancion.getTitulo());
+            dialogo.setContentText("Selecciona una lista");
+            java.util.Optional<ListaGuardada> seleccion = dialogo.showAndWait();
+            if (seleccion.isEmpty()) {
+                return;
+            }
+
+            sistema.agregarCancionALista(sesionActual, seleccion.get().id(), cancion);
+            mostrarMensajeLista(Alert.AlertType.INFORMATION, "Canción agregada a la lista.");
+        } catch (IllegalStateException e) {
+            mostrarMensajeLista(Alert.AlertType.WARNING, e.getMessage());
+        } catch (Exception e) {
+            mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudo agregar la canción.");
+        }
+    }
+
+    private void mostrarContenidoLista(ListaGuardada lista) {
+        try {
+            ListView<Cancion> contenido = new ListView<>();
+            contenido.getItems().setAll(sistema.listarCancionesDeLista(sesionActual, lista.id()));
+            contenido.setPlaceholder(new Label("La lista todavía no tiene canciones."));
+            contenido.setPrefHeight(260);
+            contenido.getStyleClass().add("catalogo-lista");
+            Button reproducir = boton("REPRODUCIR SELECCIONADA",
+                    () -> reproducirCancion(contenido.getSelectionModel().getSelectedItem()));
+            reproducir.disableProperty().bind(contenido.getSelectionModel().selectedItemProperty().isNull());
+            Button volver = boton("VOLVER", this::mostrarMisListas, "btn-secundario");
+
+            mostrar(centrado(panel(760, tituloSeccion(lista.nombre()), contenido,
+                    filaBotones(reproducir, volver))));
+        } catch (Exception e) {
+            mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudo abrir la lista.");
+        }
+    }
+
+    private void mostrarMensajeLista(Alert.AlertType tipo, String mensaje) {
+        Alert alerta = new Alert(tipo, mensaje, ButtonType.OK);
+        alerta.initOwner(stage);
+        alerta.showAndWait();
+    }
+
+    private void comprarCancion(Cancion cancion) {
+        Alert confirmar = new Alert(Alert.AlertType.CONFIRMATION,
+                "¿Desea comprar \"" + cancion.getTitulo() + "\"?",
+                ButtonType.OK, ButtonType.CANCEL);
+        confirmar.initOwner(stage);
+        confirmar.setHeaderText("Confirmar compra");
+
+        if (confirmar.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
+            return;
+        }
+
+        try {
+            java.math.BigDecimal saldoNuevo = sistema.comprarCancion(sesionActual, cancion);
+            Alert exito = new Alert(Alert.AlertType.INFORMATION,
+                    "Saldo disponible: $" + saldoNuevo.toPlainString(), ButtonType.OK);
+            exito.initOwner(stage);
+            exito.setHeaderText("Canción comprada");
+            exito.showAndWait();
+        } catch (IllegalStateException e) {
+            Alert aviso = new Alert(Alert.AlertType.WARNING, e.getMessage(), ButtonType.OK);
+            aviso.initOwner(stage);
+            aviso.setHeaderText("No se pudo completar la compra");
+            aviso.showAndWait();
+        } catch (Exception e) {
+            Alert error = new Alert(Alert.AlertType.ERROR,
+                    "No se pudo completar la compra en MySQL.", ButtonType.OK);
+            error.initOwner(stage);
+            error.setHeaderText("Error al guardar");
+            error.showAndWait();
+        }
+    }
+
+    private void mostrarFormularioCancion() {
+        mostrarFormularioCancion(null);
+    }
+
+    private void mostrarFormularioCancion(Cancion original) {
+        boolean editando = original != null;
+        File archivo = editando ? new File(original.getRutaAudio()) : seleccionarArchivoMp3();
+        if (archivo == null) {
+            return;
+        }
+
+        TextField titulo = new TextField();
+        TextField genero = new TextField();
+        TextField artista = new TextField();
+        ComboBox<String> tipoArtista = new ComboBox<>();
+        tipoArtista.getItems().addAll("Solista", "Banda");
+        tipoArtista.setValue("Solista");
+        TextField compositor = new TextField();
+        DatePicker lanzamiento = new DatePicker();
+        TextField album = new TextField();
+        TextField precio = new TextField();
+        precio.setPromptText("Ejemplo 1.99");
+
+        if (editando) {
+            titulo.setText(original.getTitulo());
+            genero.setText(original.getGenero());
+            artista.setText(original.getArtista());
+            tipoArtista.setValue(original.getTipoArtista());
+            compositor.setText(original.getCompositor());
+            lanzamiento.setValue(LocalDate.parse(original.getFechaLanzamiento()));
+            if (original.getAlbum() != null) {
+                album.setText(original.getAlbum().getNombre());
+            }
+            precio.setText(java.math.BigDecimal.valueOf(original.getPrecio())
+                    .stripTrailingZeros().toPlainString());
+        }
+
+        GridPane formulario = new GridPane();
+        formulario.setHgap(12);
+        formulario.setVgap(8);
+        formulario.addRow(0, new Label("Archivo"), new Label(archivo.getName()));
+        formulario.addRow(1, new Label("Título"), titulo);
+        formulario.addRow(2, new Label("Género"), genero);
+        formulario.addRow(3, new Label("Artista"), artista);
+        formulario.addRow(4, new Label("Tipo de artista"), tipoArtista);
+        formulario.addRow(5, new Label("Compositor"), compositor);
+        formulario.addRow(6, new Label("Fecha de lanzamiento"), lanzamiento);
+        formulario.addRow(7, new Label("Álbum (opcional)"), album);
+        formulario.addRow(8, new Label("Precio en dólares"), precio);
+
+        Button elegirCaratula = new Button("Seleccionar imagen...");
+        Label nombreCaratula = new Label("Sin carátula");
+        nombreCaratula.setWrapText(true);
+        final File[] caratulaSeleccionada = {null};
+        Album albumOriginal = editando ? original.getAlbum() : null;
+        String rutaOriginal = albumOriginal == null ? "" : albumOriginal.getCaratula();
+        if (rutaOriginal != null && !rutaOriginal.isBlank()) {
+            nombreCaratula.setText("Carátula actual");
+        }
+        elegirCaratula.setOnAction(evento -> {
+            FileChooser selectorCaratula = new FileChooser();
+            selectorCaratula.setTitle("Seleccionar carátula");
+            selectorCaratula.getExtensionFilters().add(
+                    new FileChooser.ExtensionFilter("Imágenes", "*.png", "*.jpg", "*.jpeg"));
+            File imagen = selectorCaratula.showOpenDialog(elegirCaratula.getScene().getWindow());
+            if (imagen != null) {
+                caratulaSeleccionada[0] = imagen;
+                nombreCaratula.setText(imagen.getName());
+            }
+        });
+        Button quitarCaratula = new Button("Quitar");
+        quitarCaratula.disableProperty().bind(nombreCaratula.textProperty().isEqualTo("Sin carátula"));
+        quitarCaratula.setOnAction(evento -> {
+            caratulaSeleccionada[0] = null;
+            nombreCaratula.setText("Sin carátula");
+        });
+        VBox campoCaratula = new VBox(6, new HBox(6, elegirCaratula, quitarCaratula), nombreCaratula);
+        formulario.addRow(9, new Label("Carátula (opcional)"), campoCaratula);
+
+        Label mensaje = new Label();
+        mensaje.setWrapText(true);
+        mensaje.setStyle("-fx-text-fill: #ef4444;");
+        formulario.add(mensaje, 0, 10, 2, 1);
+
+        Dialog<Void> dialogo = new Dialog<>();
+        dialogo.initOwner(stage);
+        dialogo.setTitle(editando ? "Editar canción" : "Agregar canción");
+        dialogo.getDialogPane().setContent(formulario);
+
+        ButtonType guardar = new ButtonType("Guardar", ButtonBar.ButtonData.OK_DONE);
+        dialogo.getDialogPane().getButtonTypes().addAll(guardar, ButtonType.CANCEL);
+        dialogo.getDialogPane().lookupButton(guardar)
+                .addEventFilter(javafx.event.ActionEvent.ACTION, evento -> {
+                    evento.consume();
+
+                    if (titulo.getText().isBlank() || genero.getText().isBlank()
+                            || artista.getText().isBlank() || compositor.getText().isBlank()
+                            || lanzamiento.getValue() == null) {
+                        mensaje.setText("Complete los datos obligatorios.");
+                        return;
+                    }
+
+                    String precioIngresado = precio.getText().trim().replace(',', '.');
+                    if (!precioIngresado.matches("\\d{1,8}(\\.\\d{1,2})?")) {
+                        mensaje.setText("Ingrese un precio válido con hasta dos decimales.");
+                        return;
+                    }
+
+                    File caratula = caratulaSeleccionada[0];
+                    String rutaConservada = "Carátula actual".equals(nombreCaratula.getText())
+                            ? rutaOriginal : "";
+                    String nombreAlbum = album.getText().trim();
+                    if (nombreAlbum.isEmpty() && (caratula != null || !rutaConservada.isBlank())) {
+                        nombreAlbum = titulo.getText().trim();
+                    }
+                    Album albumCancion = nombreAlbum.isEmpty()
+                            ? null : new Album(nombreAlbum, rutaConservada);
+
+                    if (editando) {
+                        Cancion modificada = new Cancion(
+                                titulo.getText().trim(), genero.getText().trim(),
+                                artista.getText().trim(), tipoArtista.getValue(),
+                                compositor.getText().trim(), lanzamiento.getValue().toString(),
+                                albumCancion, original.getCalificacion(), Double.parseDouble(precioIngresado),
+                                original.getDuracionSegundos(), original.getRutaAudio()
+                        );
+                        try {
+                            sistema.editarCancion(sesionActual, original, modificada,
+                                    caratula == null ? null : caratula.toPath());
+                            dialogo.close();
+                            bienvenida(sesionActual);
+                        } catch (IllegalArgumentException | IllegalStateException e) {
+                            mensaje.setText(e.getMessage());
+                        } catch (Exception e) {
+                            mensaje.setText("No se pudo actualizar la canción.");
+                            e.printStackTrace();
+                        }
+                        return;
+                    }
+                    Node botonGuardar = dialogo.getDialogPane().lookupButton(guardar);
+                    botonGuardar.setDisable(true);
+                    formulario.setDisable(true);
+                    mensaje.setText("Leyendo la duración del MP3...");
+
+                    Media audio;
+                    MediaPlayer lector;
+                    try {
+                        audio = new Media(archivo.toURI().toString());
+                        lector = new MediaPlayer(audio);
+                    } catch (MediaException e) {
+                        botonGuardar.setDisable(false);
+                        formulario.setDisable(false);
+                        mensaje.setText("No se pudo abrir el archivo MP3.");
+                        return;
+                    }
+
+                    PauseTransition espera = new PauseTransition(Duration.seconds(10));
+                    Runnable liberarLector = () -> {
+                        espera.stop();
+                        dialogo.setOnHidden(null);
+                        audio.setOnError(null);
+                        lector.setOnError(null);
+                        lector.setOnReady(null);
+                        lector.dispose();
+                    };
+
+                    Runnable informarError = () -> {
+                        liberarLector.run();
+                        botonGuardar.setDisable(false);
+                        formulario.setDisable(false);
+                        mensaje.setText("No se pudo leer la duración del MP3.");
+                    };
+
+                    dialogo.setOnHidden(eventoCierre -> liberarLector.run());
+                    espera.setOnFinished(eventoEspera -> informarError.run());
+                    audio.setOnError(informarError);
+                    lector.setOnError(informarError);
+                    lector.setOnReady(() -> {
+                        double segundos = lector.getTotalDuration().toSeconds();
+                        liberarLector.run();
+
+                        try {
+                            if (!Double.isFinite(segundos) || segundos < 0.5
+                                    || segundos > Integer.MAX_VALUE) {
+                                mensaje.setText("No se pudo determinar la duración del MP3.");
+                                return;
+                            }
+
+                            Cancion cancion = new Cancion(
+                                    titulo.getText().trim(), genero.getText().trim(),
+                                    artista.getText().trim(), tipoArtista.getValue(),
+                                    compositor.getText().trim(), lanzamiento.getValue().toString(),
+                                    albumCancion, 0.0, Double.parseDouble(precioIngresado),
+                                    (int) Math.round(segundos), ""
+                            );
+
+                            sistema.importarCancion(sesionActual, cancion, archivo.toPath(),
+                                    caratula == null ? null : caratula.toPath());
+                            dialogo.setResult(null);
+                            dialogo.close();
+                            bienvenida(sesionActual);
+                        } catch (IllegalArgumentException | IllegalStateException e) {
+                            mensaje.setText(e.getMessage());
+                        } catch (Exception e) {
+                            mensaje.setText("No se pudo guardar la canción.");
+                            e.printStackTrace();
+                        } finally {
+                            botonGuardar.setDisable(false);
+                            formulario.setDisable(false);
+                        }
+                    });
+                    espera.playFromStart();
+                });
+
+        dialogo.showAndWait();
+    }
+
+    private File seleccionarArchivoMp3() {
+        FileChooser selector = new FileChooser();
+        selector.setTitle("Seleccionar archivo MP3");
+        selector.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Archivos MP3", "*.mp3"));
+        return selector.showOpenDialog(stage);
+    }
 
     private void abrirPantallaReproduccionCompleta(Cancion cancion) {
         mostrar(PantallaReproduccion.crear(
