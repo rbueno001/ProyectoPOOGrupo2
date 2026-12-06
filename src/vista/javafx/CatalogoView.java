@@ -1,6 +1,7 @@
 package vista.javafx;
 
 import javafx.collections.FXCollections;
+import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -14,6 +15,7 @@ import modelo.Usuario;
 import modelo.UsuarioSistema;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -23,11 +25,17 @@ public final class CatalogoView {
 
     public static Node crear(UsuarioSistema sesion, List<Cancion> canciones,
                              Consumer<Usuario> editarPerfil, Consumer<Cancion> reproducir,
+                             Runnable editarContraseniaAdministrador,
+                             Runnable abrirListasGlobales,
                              Runnable cerrarSesion, Function<Cancion, Image> resolverPortada,
                              Function<String, Image> portadaAlternativa, Runnable agregarCancion,
                              Consumer<Cancion> editarCancion,
                              Consumer<Cancion> comprarCancion,
-                             Runnable abrirColeccion) {
+                             Runnable abrirColeccion,
+                             Consumer<Cancion> agregarACola,
+                             Runnable abrirCola,
+                             Runnable mostrarTopTres,
+                             Runnable recargarSaldo) {
         String rol = sesion instanceof Administrador ? "ADMINISTRADOR" : "USUARIO";
         Label hola = new Label("¡BIENVENIDO(A)!");
         hola.getStyleClass().add("titulo-seccion");
@@ -49,10 +57,13 @@ public final class CatalogoView {
             editar.setOnAction(e -> editarPerfil.accept((Usuario) sesion));
             acciones.getChildren().add(editar);
         } else if (sesion instanceof Administrador) {
+            Button cambiarContrasenia = new Button("⚙ Cambiar contraseña");
+            cambiarContrasenia.getStyleClass().add("btn-secundario");
+            cambiarContrasenia.setOnAction(e -> editarContraseniaAdministrador.run());
             Button agregar = new Button("Agregar canción");
             agregar.getStyleClass().add("btn-secundario");
             agregar.setOnAction(e -> agregarCancion.run());
-            acciones.getChildren().add(agregar);
+            acciones.getChildren().addAll(cambiarContrasenia, agregar);
         }
 
         Label titulo = new Label("🎵 CATÁLOGO MUSICAL");
@@ -60,7 +71,20 @@ public final class CatalogoView {
         Label subtitulo = new Label("Selecciona una canción y pulsa reproducir, o haz doble clic.");
         subtitulo.getStyleClass().add("catalogo-subtitulo");
 
-        ListView<Cancion> lista = new ListView<>(FXCollections.observableArrayList(canciones));
+        FilteredList<Cancion> cancionesFiltradas =
+                new FilteredList<>(FXCollections.observableArrayList(canciones), cancion -> true);
+        TextField busqueda = new TextField();
+        busqueda.setPromptText("Buscar por título, artista, álbum o género");
+        busqueda.textProperty().addListener((observable, anterior, texto) -> {
+            String termino = texto == null ? "" : texto.trim().toLowerCase(Locale.ROOT);
+            cancionesFiltradas.setPredicate(cancion -> termino.isEmpty()
+                    || coincide(cancion.getTitulo(), termino)
+                    || coincide(cancion.getArtista(), termino)
+                    || coincide(cancion.getGenero(), termino)
+                    || (cancion.getAlbum() != null
+                    && coincide(cancion.getAlbum().getNombre(), termino)));
+        });
+        ListView<Cancion> lista = new ListView<>(cancionesFiltradas);
         lista.getStyleClass().add("catalogo-lista");
         lista.setPrefHeight(300);
         lista.setPlaceholder(new Label("No hay canciones disponibles."));
@@ -94,7 +118,8 @@ public final class CatalogoView {
                 }
                 cancionTitulo.setText(cancion.getTitulo());
                 metadatos.setText(cancion.getArtista() + " • "
-                        + (cancion.getAlbum() == null ? "Single" : cancion.getAlbum().getNombre()));
+                        + (cancion.getAlbum() == null ? "Single" : cancion.getAlbum().getNombre())
+                        + " • ★ " + String.format("%.1f", cancion.getCalificacion()));
                 Image imagen = resolverPortada.apply(cancion);
                 portada.setImage(imagen == null ? portadaAlternativa.apply(cancion.getTitulo()) : imagen);
                 setGraphic(fila);
@@ -111,6 +136,11 @@ public final class CatalogoView {
             if (seleccionada != null) reproducir.accept(seleccionada);
         });
         HBox botonesCancion = new HBox(8, reproducirSeleccionada);
+        Button agregarCola = new Button("AGREGAR A COLA");
+        agregarCola.getStyleClass().add("btn-secundario");
+        agregarCola.disableProperty().bind(lista.getSelectionModel().selectedItemProperty().isNull());
+        agregarCola.setOnAction(e -> agregarACola.accept(lista.getSelectionModel().getSelectedItem()));
+        botonesCancion.getChildren().add(agregarCola);
 
         if (sesion instanceof Usuario) {
             Button comprarSeleccionada = new Button("COMPRAR CANCIÓN");
@@ -137,14 +167,37 @@ public final class CatalogoView {
         salir.getStyleClass().add("btn-secundario");
         salir.setOnAction(e -> cerrarSesion.run());
 
+        Button cola = new Button("COLA DE REPRODUCCIÓN");
+        cola.getStyleClass().add("btn-secundario");
+        cola.setOnAction(e -> abrirCola.run());
+        Button topTres = new Button("TOP 3");
+        topTres.getStyleClass().add("btn-secundario");
+        topTres.setOnAction(e -> mostrarTopTres.run());
+        HBox utilidades = new HBox(8, cola, topTres);
+        if (sesion instanceof Usuario) {
+            Button recargar = new Button("RECARGAR SALDO");
+            recargar.getStyleClass().add("btn-secundario");
+            recargar.setOnAction(e -> recargarSaldo.run());
+            utilidades.getChildren().add(recargar);
+        } else if (sesion instanceof Administrador) {
+            Button listas = new Button("LISTAS DE USUARIOS");
+            listas.getStyleClass().add("btn-secundario");
+            listas.setOnAction(e -> abrirListasGlobales.run());
+            utilidades.getChildren().add(listas);
+        }
+
         HBox cabecera = new HBox(12, header, acciones);
         cabecera.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(acciones, Priority.ALWAYS);
-        VBox panel = new VBox(16, cabecera, titulo, subtitulo, lista,
-                botonesCancion, new HBox(salir));
+        VBox panel = new VBox(16, cabecera, titulo, subtitulo, busqueda, lista,
+                botonesCancion, utilidades, new HBox(salir));
         panel.getStyleClass().add("tarjeta");
         panel.setMaxWidth(760);
         panel.setMaxHeight(Region.USE_PREF_SIZE);
         return new StackPane(panel);
+    }
+
+    private static boolean coincide(String texto, String termino) {
+        return texto != null && texto.toLowerCase(Locale.ROOT).contains(termino);
     }
 }

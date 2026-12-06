@@ -50,4 +50,22 @@ public class DAOAdministrador {
                     resultado.getString("contrasenia"));
         }
     }
+
+    public void actualizarContrasenia(String nombreUsuario, String contraseniaAnterior,
+                                      String contraseniaNueva) throws Exception {
+        String sql = """
+                UPDATE t_administradores
+                SET contrasenia = ?
+                WHERE id = 1 AND nombre_usuario = ? AND BINARY contrasenia = BINARY ?
+                """;
+        DBAccess conexion = Connector.getConnection();
+        try (PreparedStatement statement = conexion.prepararStatement(sql)) {
+            statement.setString(1, contraseniaNueva);
+            statement.setString(2, nombreUsuario);
+            statement.setString(3, contraseniaAnterior);
+            if (statement.executeUpdate() != 1) {
+                throw new IllegalStateException("La cuenta cambió. Vuelva a iniciar sesión.");
+            }
+        }
+    }
 }

@@ -21,6 +21,7 @@ CREATE TABLE t_usuarios (
     correo_electronico VARCHAR(254) NOT NULL,
     nombre_usuario VARCHAR(50) NOT NULL UNIQUE,
     contrasenia VARCHAR(255) NOT NULL,
+    UNIQUE (cedula),
     saldo DECIMAL(10, 2) NOT NULL DEFAULT 4.99
 );
 
@@ -37,8 +38,10 @@ CREATE TABLE t_canciones (
     ruta_audio VARCHAR(512) NOT NULL UNIQUE,
     duracion_segundos INT NOT NULL DEFAULT 0,
     ruta_portada VARCHAR(255),
+    reproducciones INT NOT NULL DEFAULT 0,
     CHECK (precio >= 0),
-    CHECK (duracion_segundos >= 0)
+    CHECK (duracion_segundos >= 0),
+    CHECK (reproducciones >= 0)
 );
 
 CREATE TABLE t_compras (
@@ -51,6 +54,17 @@ CREATE TABLE t_compras (
     FOREIGN KEY (id_usuario) REFERENCES t_usuarios(id),
     FOREIGN KEY (id_cancion) REFERENCES t_canciones(id),
     CHECK (precio_pagado >= 0)
+);
+
+CREATE TABLE t_calificaciones (
+    id_usuario INT NOT NULL,
+    id_cancion INT NOT NULL,
+    calificacion DECIMAL(2, 1) NOT NULL,
+
+    PRIMARY KEY (id_usuario, id_cancion),
+    FOREIGN KEY (id_usuario, id_cancion)
+        REFERENCES t_compras(id_usuario, id_cancion),
+    CONSTRAINT chk_t_calificaciones_rango CHECK (calificacion BETWEEN 0.0 AND 5.0)
 );
 
 CREATE TABLE t_listas_reproduccion (
@@ -85,11 +99,14 @@ INSERT INTO t_administradores VALUES
     (1, 'Raquel Bueno', 'raquel@test.com', 'admin', '600000$FKg5tZNMnm7FdocSkNGKTw==$ESg/UF+vFb8DElDT+Veu5Rl6dMYyNBxFhRMhUIdZgSY=');
 
 INSERT INTO t_usuarios VALUES
-    (1, 'Santiago Ramirez Chamorro', '2000-01-01', 'Costarricense', '111111111', NULL, 'Santiago@test.com', 'sramirez', '600000$N1ZQblh0xe67moJ5tEylcg==$EwvmY3SryYvn0tEoVXEYHeMJFxxFuYRKgNhSFEBtOdk=', 4.99),
-    (2, 'Felipe Gonzalez Vargas', '2001-01-01', 'Costarricense', '2222222222', NULL, 'felipe@test.com', 'fgonzalez', '600000$suGK9w2TyTf/Wzoet6i9uQ==$k4//LTzFQWXdrIcq2aa3I34ZQFlRJF6eSkNj52WVoZs=', 4.00),
-    (3, 'Alexander Bueno', '2001-08-03', 'costarricense', '3333333333', '', 'alexander@test.com', 'abueno', '600000$WCexa+LcWl7HFfIKPcV3RA==$IWtPx5o53qdlMZ3JWFznZtPxYy2KNbkSZx7dSdxhrEs=', 4.52);
+    (1, 'Santiago Ramirez Chamorro', '2000-01-01', 'Costa Rica', '111111111', NULL, 'Santiago@test.com', 'sramirez', '600000$N1ZQblh0xe67moJ5tEylcg==$EwvmY3SryYvn0tEoVXEYHeMJFxxFuYRKgNhSFEBtOdk=', 4.99),
+    (2, 'Felipe Gonzalez Vargas', '2001-01-01', 'Costa Rica', '2222222222', NULL, 'felipe@test.com', 'fgonzalez', '600000$suGK9w2TyTf/Wzoet6i9uQ==$k4//LTzFQWXdrIcq2aa3I34ZQFlRJF6eSkNj52WVoZs=', 4.00),
+    (3, 'Alexander Bueno', '2001-08-03', 'Costa Rica', '3333333333', '', 'alexander@test.com', 'abueno', '600000$WCexa+LcWl7HFfIKPcV3RA==$IWtPx5o53qdlMZ3JWFznZtPxYy2KNbkSZx7dSdxhrEs=', 4.52);
 
-INSERT INTO t_canciones VALUES
+INSERT INTO t_canciones (
+    id, titulo, genero, artista, tipo_artista, compositor, fecha_lanzamiento,
+    album, precio, ruta_audio, duracion_segundos, ruta_portada
+) VALUES
     (1, 'Snowfall', 'Instrumental', 'Scott Buckley', 'Solista', 'Scott Buckley', '2018-12-20', 'Snowfall', 0.99, 'datos/audio/5617e660-9dbd-4c82-971f-198837dc19c7.mp3', 248, 'src/recursos/albumes/snowfall.png'),
     (2, 'Titi Me Pregunto', 'Reggaeton', 'Bad Bunny', 'Solista', 'Bad Bunny', '2022-05-06', 'Un Verano Sin Ti', 1.99, 'src/recursos/audio/titi_me_pregunto.mp3', 182, 'src/recursos/albumes/titi_me_pregunto.png'),
     (3, 'Not For Now', 'Jazz Fusion', 'corto.alto', 'Banda Jazz', 'corto.alto', '2021-11-26', 'Not For Now', 2.49, 'src/recursos/audio/not_for_now.mp3', 324, 'src/recursos/albumes/not_for_now.png'),

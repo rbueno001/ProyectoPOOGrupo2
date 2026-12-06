@@ -7,6 +7,7 @@ import javafx.util.Duration;
 import java.io.File;
 import java.net.URI;
 import java.nio.file.Paths;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Reproductor de audio real basado en JavaFX MediaPlayer.
@@ -18,10 +19,22 @@ public class ReproductorAudio {
     private static float volumen = 0.8f;
     private static volatile boolean finalizada = false;
     private static volatile String ultimoError = null;
+    private static volatile int limiteReproduccionSegundos;
+    private static volatile double inicioSegmentoSegundos;
+    private static volatile double finSegmentoSegundos;
+    private static volatile double duracionSegmentoSegundos;
 
     public static synchronized void reproducirAudio(String rutaAudio) {
+        reproducirAudio(rutaAudio, 0);
+    }
+
+    public static synchronized void reproducirAudio(String rutaAudio, int limiteSegundos) {
         ultimoError = null;
         finalizada = false;
+        limiteReproduccionSegundos = Math.max(0, limiteSegundos);
+        inicioSegmentoSegundos = 0;
+        finSegmentoSegundos = 0;
+        duracionSegmentoSegundos = 0;
         if (rutaAudio == null || rutaAudio.trim().isEmpty()) {
             ultimoError = "Esta canción no tiene un archivo de audio asociado.";
             detener();
@@ -43,6 +56,23 @@ public class ReproductorAudio {
             nuevoReproductor.setVolume(volumen);
             nuevoReproductor.setOnReady(() -> {
                 if (mediaPlayer == nuevoReproductor) {
+                    Duration duracionMedia = nuevoReproductor.getTotalDuration();
+                    double duracion = duracionMedia == null || duracionMedia.isUnknown()
+                            ? limiteReproduccionSegundos : duracionMedia.toSeconds();
+                    if (limiteReproduccionSegundos > 0 && duracion > limiteReproduccionSegundos) {
+                        double inicioMaximo = duracion - limiteReproduccionSegundos;
+                        inicioSegmentoSegundos = inicioMaximo == 0 ? 0
+                                : ThreadLocalRandom.current().nextDouble(inicioMaximo);
+                    }
+                    finSegmentoSegundos = limiteReproduccionSegundos > 0
+                            ? Math.min(duracion, inicioSegmentoSegundos + limiteReproduccionSegundos)
+                            : duracion;
+                    duracionSegmentoSegundos = Math.max(0,
+                            finSegmentoSegundos - inicioSegmentoSegundos);
+                    nuevoReproductor.setStopTime(Duration.seconds(finSegmentoSegundos));
+                    if (inicioSegmentoSegundos > 0) {
+                        nuevoReproductor.seek(Duration.seconds(inicioSegmentoSegundos));
+                    }
                     nuevoReproductor.play();
                     reproduciendo = true;
                 }
@@ -124,7 +154,8 @@ public class ReproductorAudio {
         if (mediaPlayer == null) {
             return 0;
         }
-        return mediaPlayer.getCurrentTime().toSeconds();
+        return Math.max(0, Math.min(duracionSegmentoSegundos,
+                mediaPlayer.getCurrentTime().toSeconds() - inicioSegmentoSegundos));
     }
 
     public static double getDuracionSegundos() {
@@ -133,9 +164,9 @@ public class ReproductorAudio {
         }
         Duration total = mediaPlayer.getTotalDuration();
         if (total == null || total.isUnknown()) {
-            return 0;
+            return limiteReproduccionSegundos > 0 ? limiteReproduccionSegundos : 0;
         }
-        return total.toSeconds();
+        return duracionSegmentoSegundos > 0 ? duracionSegmentoSegundos : total.toSeconds();
     }
 
     public static void seekToPercent(double porcentaje) {
@@ -147,7 +178,9 @@ public class ReproductorAudio {
             return;
         }
         double pct = Math.max(0, Math.min(100, porcentaje)) / 100.0;
-        mediaPlayer.seek(new Duration(total.toMillis() * pct));
+        double objetivo = inicioSegmentoSegundos
+                + Duration.seconds(duracionSegmentoSegundos).toMillis() * pct / 1000.0;
+        mediaPlayer.seek(Duration.seconds(Math.min(finSegmentoSegundos, objetivo)));
     }
 
     private static URI resolverUri(String rutaAudio) {

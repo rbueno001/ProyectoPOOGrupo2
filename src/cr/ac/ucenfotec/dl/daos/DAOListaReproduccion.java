@@ -11,19 +11,28 @@ import java.util.List;
 
 public class DAOListaReproduccion {
 
-    public record ListaGuardada(int id, String nombre) {
+    public record ListaGuardada(int id, String nombre, String nombreUsuario, double calificacion) {
         @Override
         public String toString() {
-            return nombre;
+            return nombre + " — " + nombreUsuario + " (★ "
+                    + String.format("%.1f", calificacion) + ")";
         }
     }
 
     public List<ListaGuardada> listar(String nombreUsuario) throws Exception {
         String sql = """
-                SELECT l.id, l.nombre
+                SELECT l.id, l.nombre, u.nombre_usuario,
+                       COALESCE(ROUND(AVG(COALESCE(ca.promedio, 0)), 1), 0) AS calificacion
                 FROM t_listas_reproduccion l
                 JOIN t_usuarios u ON u.id = l.id_usuario
+                LEFT JOIN t_lista_canciones lc ON lc.id_lista = l.id
+                LEFT JOIN (
+                    SELECT id_cancion, AVG(calificacion) AS promedio
+                    FROM t_calificaciones
+                    GROUP BY id_cancion
+                ) ca ON ca.id_cancion = lc.id_cancion
                 WHERE u.nombre_usuario = ?
+                GROUP BY l.id, l.nombre, u.nombre_usuario, l.fecha_creacion
                 ORDER BY l.fecha_creacion, l.id
                 """;
 
@@ -33,11 +42,66 @@ public class DAOListaReproduccion {
             consulta.setString(1, nombreUsuario);
             try (ResultSet resultado = consulta.executeQuery()) {
                 while (resultado.next()) {
-                    listas.add(new ListaGuardada(resultado.getInt("id"), resultado.getString("nombre")));
+                    listas.add(leerLista(resultado));
                 }
             }
         }
         return listas;
+    }
+
+    public List<ListaGuardada> listarTodas() throws Exception {
+        String sql = """
+                SELECT l.id, l.nombre, u.nombre_usuario,
+                       COALESCE(ROUND(AVG(COALESCE(ca.promedio, 0)), 1), 0) AS calificacion
+                FROM t_listas_reproduccion l
+                JOIN t_usuarios u ON u.id = l.id_usuario
+                LEFT JOIN t_lista_canciones lc ON lc.id_lista = l.id
+                LEFT JOIN (
+                    SELECT id_cancion, AVG(calificacion) AS promedio
+                    FROM t_calificaciones
+                    GROUP BY id_cancion
+                ) ca ON ca.id_cancion = lc.id_cancion
+                GROUP BY l.id, l.nombre, u.nombre_usuario, l.fecha_creacion
+                ORDER BY l.fecha_creacion, l.id
+                """;
+        List<ListaGuardada> listas = new ArrayList<>();
+        try (Connection conexion = Connector.abrirConexion();
+             PreparedStatement consulta = conexion.prepareStatement(sql);
+             ResultSet resultado = consulta.executeQuery()) {
+            while (resultado.next()) {
+                listas.add(leerLista(resultado));
+            }
+        }
+        return listas;
+    }
+
+    private ListaGuardada leerLista(ResultSet resultado) throws Exception {
+        return new ListaGuardada(
+                resultado.getInt("id"),
+                resultado.getString("nombre"),
+                resultado.getString("nombre_usuario"),
+                resultado.getDouble("calificacion"));
+    }
+
+    public List<String> listarRutasPorId(int idLista) throws Exception {
+        String sql = """
+                SELECT c.ruta_audio
+                FROM t_lista_canciones lc
+                JOIN t_canciones c ON c.id = lc.id_cancion
+                WHERE lc.id_lista = ?
+                ORDER BY lc.id_cancion
+                """;
+        List<String> rutas = new ArrayList<>();
+        try (Connection conexion = Connector.abrirConexion();
+             PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            consulta.setInt(1, idLista);
+            try (ResultSet resultado = consulta.executeQuery()) {
+                while (resultado.next()) {
+                    rutas.add(resultado.getString("ruta_audio"));
+                }
+            }
+        }
+        return rutas;
     }
 
     public void crear(String nombreUsuario, String nombreLista) throws Exception {

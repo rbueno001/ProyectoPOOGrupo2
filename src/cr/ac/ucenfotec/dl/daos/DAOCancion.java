@@ -81,11 +81,13 @@ public class DAOCancion {
 
     public List<Cancion> listarCanciones() throws Exception {
         String sql = """
-                SELECT titulo, genero, artista, tipo_artista, compositor,
-                       fecha_lanzamiento, album, precio, ruta_audio,
-                       duracion_segundos, ruta_portada
-                FROM t_canciones
-                ORDER BY id
+                SELECT c.titulo, c.genero, c.artista, c.tipo_artista, c.compositor,
+                       c.fecha_lanzamiento, c.album, c.precio, c.ruta_audio,
+                       c.duracion_segundos, c.ruta_portada,
+                       COALESCE((SELECT ROUND(AVG(ca.calificacion), 1)
+                                 FROM t_calificaciones ca WHERE ca.id_cancion = c.id), 0) AS promedio
+                FROM t_canciones c
+                ORDER BY c.id
                 """;
 
         List<Cancion> canciones = new ArrayList<>();
@@ -108,7 +110,7 @@ public class DAOCancion {
                         resultado.getString("compositor"),
                         resultado.getDate("fecha_lanzamiento").toString(),
                         album,
-                        0.0,
+                        resultado.getDouble("promedio"),
                         resultado.getBigDecimal("precio").doubleValue(),
                         resultado.getInt("duracion_segundos"),
                         resultado.getString("ruta_audio")

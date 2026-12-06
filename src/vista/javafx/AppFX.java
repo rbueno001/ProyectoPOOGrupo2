@@ -8,6 +8,8 @@ import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.collections.FXCollections;
+import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -39,7 +41,10 @@ import modelo.UsuarioSistema;
 import servicio.SistemaMusical;
 
 import java.io.File;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 
 public class AppFX extends Application {
@@ -51,6 +56,8 @@ public class AppFX extends Application {
 
     // Estado del reproductor activo
     private Cancion cancionActual;
+    private final Deque<Cancion> colaReproduccion = new ArrayDeque<>();
+    private boolean detenerAlFinalizarCola;
     private UsuarioSistema sesionActual;
     private boolean enReproduccion = false;
     private int tiempoSegundos = 0;
@@ -525,7 +532,10 @@ public class AppFX extends Application {
         });
         fecha.setMaxWidth(Double.MAX_VALUE);
 
-        TextField nacionalidad = new TextField();
+        ComboBox<String> nacionalidad = new ComboBox<>(
+                FXCollections.observableArrayList(SistemaMusical.getTerritoriosDisponibles()));
+        nacionalidad.setPromptText("Seleccione un territorio");
+        nacionalidad.setMaxWidth(Double.MAX_VALUE);
         TextField cedula = new TextField();
         TextField correo = new TextField();
         TextField usuario = new TextField();
@@ -573,7 +583,7 @@ public class AppFX extends Application {
 
         Runnable crear = () -> {
             try {
-                sistema.registrarUsuario(nombre.getText(), fecha.getValue(), nacionalidad.getText(),
+                sistema.registrarUsuario(nombre.getText(), fecha.getValue(), nacionalidad.getValue(),
                         cedula.getText(), avatarSeleccionado[0], correo.getText(), usuario.getText(),
                         pass.getText(), confirm.getText());
                 menuPrincipal("USUARIO REGISTRADO CORRECTAMENTE.");
@@ -725,7 +735,14 @@ public class AppFX extends Application {
         nombre.setPromptText("Nombre completo");
         TextField nacimiento = new TextField(usuario.getFechaNacimiento().toString());
         nacimiento.setPromptText("AAAA-MM-DD");
-        TextField nacionalidad = new TextField(usuario.getNacionalidad());
+        ComboBox<String> nacionalidad = new ComboBox<>(
+                FXCollections.observableArrayList(SistemaMusical.getTerritoriosDisponibles()));
+        String territorioGuardado = usuario.getNacionalidad();
+        if ("costarricense".equalsIgnoreCase(territorioGuardado)) {
+            territorioGuardado = "Costa Rica";
+        }
+        nacionalidad.setValue(territorioGuardado);
+        nacionalidad.setMaxWidth(Double.MAX_VALUE);
         TextField cedula = new TextField(usuario.getCedula());
         TextField correo = new TextField(usuario.getCorreoElectronico());
         TextField nombreUsuario = new TextField(usuario.getNombreUsuario());
@@ -805,7 +822,7 @@ public class AppFX extends Application {
                         || confirmacion.getText().isEmpty())) {
                     throw new IllegalArgumentException("Complete los tres campos de contraseña.");
                 }
-                sistema.actualizarPerfil(usuario, nombre.getText(), fechaNacimiento, nacionalidad.getText(),
+                sistema.actualizarPerfil(usuario, nombre.getText(), fechaNacimiento, nacionalidad.getValue(),
                         cedula.getText(), avatarSeleccionado[0], correo.getText(), nombreUsuario.getText(),
                         cambia ? actual.getText() : "", cambia ? nueva.getText() : "",
                         cambia ? confirmacion.getText() : "");
@@ -888,14 +905,28 @@ public class AppFX extends Application {
     private void bienvenida(UsuarioSistema sesion) {
         sesionActual = sesion;
         mostrarBarraReproductor(true);
+        if (sesion instanceof Usuario) {
+            mostrarMisListas();
+        } else {
+            mostrarCatalogo();
+        }
+    }
+
+    private void mostrarCatalogo() {
+        UsuarioSistema sesion = sesionActual;
+        if (sesion == null) return;
         Node vistaCatalogo = CatalogoView.crear(
                 sesion,
                 sistema.getCanciones(),
                 this::configurarPerfilUsuario,
-                this::reproducirCancion,
+                this::reproducirDesdeCatalogo,
+                this::configurarContraseniaAdministrador,
+                this::mostrarListasGlobales,
                 () -> {
                     sesionActual = null;
                     cancionActual = null;
+                    colaReproduccion.clear();
+                    detenerAlFinalizarCola = false;
                     enReproduccion = false;
                     ReproductorAudio.detener();
                     mostrarBarraReproductor(false);
@@ -906,7 +937,11 @@ public class AppFX extends Application {
                 this::mostrarFormularioCancion,
                 this::mostrarFormularioCancion,
                 this::comprarCancion,
-                this::mostrarColeccion
+                this::mostrarColeccion,
+                this::agregarACola,
+                this::mostrarCola,
+                this::mostrarTopTres,
+                this::recargarSaldo
         );
         mostrar(centrado(vistaCatalogo));
     }
@@ -937,15 +972,24 @@ public class AppFX extends Application {
             protected void updateItem(Cancion cancion, boolean vacio) {
                 super.updateItem(cancion, vacio);
                 setText(vacio || cancion == null
-                        ? null : cancion.getTitulo() + " — " + cancion.getArtista());
+                        ? null : cancion.getTitulo() + " — " + cancion.getArtista()
+                        + " • promedio ★ " + String.format("%.1f", cancion.getCalificacion()));
             }
         });
 
         Button reproducir = boton("REPRODUCIR", () ->
-                reproducirCancion(lista.getSelectionModel().getSelectedItem()));
+                reproducirCancionesEnOrden(cancionesCompradas,
+                        lista.getSelectionModel().getSelectedItem()));
         reproducir.disableProperty().bind(
                 lista.getSelectionModel().selectedItemProperty().isNull());
-
+        Button calificar = boton("CALIFICAR ★", () -> calificarCancion(
+                lista.getSelectionModel().getSelectedItem()), "btn-secundario");
+        calificar.disableProperty().bind(
+                lista.getSelectionModel().selectedItemProperty().isNull());
+        Button agregarCola = boton("AGREGAR A COLA", () ->
+                agregarACola(lista.getSelectionModel().getSelectedItem()), "btn-secundario");
+        agregarCola.disableProperty().bind(
+                lista.getSelectionModel().selectedItemProperty().isNull());
         Button volver = boton("VOLVER AL CATÁLOGO", () -> bienvenida(sesionActual),
                 "btn-secundario");
         Button agregarALista = boton("AGREGAR A LISTA",
@@ -953,13 +997,22 @@ public class AppFX extends Application {
         agregarALista.disableProperty().bind(lista.getSelectionModel().selectedItemProperty().isNull());
         Button misListas = boton("MIS LISTAS", this::mostrarMisListas, "btn-secundario");
         mostrar(centrado(panel(760, tituloSeccion("MI COLECCIÓN"), lista,
-                filaBotones(reproducir, agregarALista), filaBotones(misListas, volver))));
+                filaBotones(reproducir, calificar, agregarCola, agregarALista),
+                filaBotones(misListas, boton("COLA", this::mostrarCola, "btn-secundario"), volver))));
     }
 
     private void mostrarMisListas() {
         try {
-            ListView<ListaGuardada> listas = new ListView<>();
-            listas.getItems().setAll(sistema.listarListasPersonales(sesionActual));
+            FilteredList<ListaGuardada> listasFiltradas = new FilteredList<>(
+                    FXCollections.observableArrayList(sistema.listarListasPersonales(sesionActual)));
+            TextField busqueda = new TextField();
+            busqueda.setPromptText("Buscar listas por nombre");
+            busqueda.textProperty().addListener((observable, anterior, texto) -> {
+                String termino = texto == null ? "" : texto.trim().toLowerCase(java.util.Locale.ROOT);
+                listasFiltradas.setPredicate(lista ->
+                        lista.nombre().toLowerCase(java.util.Locale.ROOT).contains(termino));
+            });
+            ListView<ListaGuardada> listas = new ListView<>(listasFiltradas);
             listas.setPlaceholder(new Label("Todavía no has creado listas."));
             listas.setPrefHeight(260);
             listas.getStyleClass().add("catalogo-lista");
@@ -968,13 +1021,66 @@ public class AppFX extends Application {
                     () -> mostrarContenidoLista(listas.getSelectionModel().getSelectedItem()));
             abrir.disableProperty().bind(listas.getSelectionModel().selectedItemProperty().isNull());
             Button crear = boton("CREAR LISTA", this::crearListaPersonal, "btn-secundario");
-            Button volver = boton("VOLVER", this::mostrarColeccion, "btn-secundario");
+            Button coleccion = boton("MI COLECCIÓN", this::mostrarColeccion, "btn-secundario");
+            Button catalogo = boton("CATÁLOGO", this::mostrarCatalogo, "btn-secundario");
 
-            mostrar(centrado(panel(760, tituloSeccion("MIS LISTAS DE REPRODUCCIÓN"), listas,
-                    filaBotones(abrir, crear, volver))));
+            mostrar(centrado(panel(760, tituloSeccion("MIS LISTAS DE REPRODUCCIÓN"),
+                    busqueda, listas,
+                    filaBotones(abrir, crear, coleccion, catalogo))));
         } catch (Exception e) {
             mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudieron consultar las listas.");
         }
+    }
+
+    private void mostrarListasGlobales() {
+        try {
+            FilteredList<ListaGuardada> listasFiltradas = new FilteredList<>(
+                    FXCollections.observableArrayList(sistema.listarTodasLasListas(sesionActual)));
+            TextField busqueda = new TextField();
+            busqueda.setPromptText("Buscar listas por nombre");
+            busqueda.textProperty().addListener((observable, anterior, texto) -> {
+                String termino = texto == null ? "" : texto.trim().toLowerCase(java.util.Locale.ROOT);
+                listasFiltradas.setPredicate(lista ->
+                        lista.nombre().toLowerCase(java.util.Locale.ROOT).contains(termino));
+            });
+            ListView<ListaGuardada> listas = new ListView<>(listasFiltradas);
+            listas.setPlaceholder(new Label("Todavía no hay listas de usuarios."));
+            listas.setPrefHeight(300);
+            listas.getStyleClass().add("catalogo-lista");
+            Button abrir = boton("ABRIR Y REPRODUCIR LISTA",
+                    () -> mostrarContenidoLista(listas.getSelectionModel().getSelectedItem()));
+            abrir.disableProperty().bind(listas.getSelectionModel().selectedItemProperty().isNull());
+            Button volver = boton("VOLVER", () -> bienvenida(sesionActual), "btn-secundario");
+            mostrar(centrado(panel(760, tituloSeccion("LISTAS DE TODOS LOS USUARIOS"),
+                    busqueda, listas, filaBotones(abrir, volver))));
+        } catch (Exception e) {
+            mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudieron consultar las listas de usuarios.");
+        }
+    }
+
+    private void configurarContraseniaAdministrador() {
+        PasswordField actual = new PasswordField();
+        PasswordField nueva = new PasswordField();
+        PasswordField confirmacion = new PasswordField();
+        Label error = etiquetaError();
+        Runnable guardar = () -> {
+            try {
+                sistema.actualizarContraseniaAdministrador(
+                        sesionActual, actual.getText(), nueva.getText(), confirmacion.getText());
+                bienvenida(sesionActual);
+                mostrarMensajeLista(Alert.AlertType.INFORMATION, "Contraseña actualizada.");
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                error.setText("! " + e.getMessage());
+            }
+        };
+        mostrar(centrado(panel(520,
+                tituloSeccion("CAMBIAR CONTRASEÑA DEL ADMINISTRADOR"),
+                campo("CONTRASEÑA ACTUAL", actual),
+                campo("NUEVA CONTRASEÑA", nueva),
+                campo("CONFIRMAR NUEVA CONTRASEÑA", confirmacion),
+                error,
+                filaBotones(boton("GUARDAR", guardar),
+                        boton("VOLVER", () -> bienvenida(sesionActual), "btn-secundario")))));
     }
 
     private void crearListaPersonal() {
@@ -1030,12 +1136,27 @@ public class AppFX extends Application {
             contenido.setPrefHeight(260);
             contenido.getStyleClass().add("catalogo-lista");
             Button reproducir = boton("REPRODUCIR SELECCIONADA",
-                    () -> reproducirCancion(contenido.getSelectionModel().getSelectedItem()));
+                    () -> reproducirCancionesEnOrden(contenido.getItems(),
+                            contenido.getSelectionModel().getSelectedItem()));
             reproducir.disableProperty().bind(contenido.getSelectionModel().selectedItemProperty().isNull());
-            Button volver = boton("VOLVER", this::mostrarMisListas, "btn-secundario");
+            Button agregarCola = boton("AGREGAR A COLA", () ->
+                    agregarACola(contenido.getSelectionModel().getSelectedItem()), "btn-secundario");
+            agregarCola.disableProperty().bind(
+                    contenido.getSelectionModel().selectedItemProperty().isNull());
+            Button agregarListaCola = boton("AGREGAR LISTA A COLA", () -> {
+                colaReproduccion.addAll(contenido.getItems());
+                mostrarContenidoLista(lista);
+            }, "btn-secundario");
+            Button volver = boton("VOLVER", () -> {
+                if (sesionActual instanceof modelo.Administrador) mostrarListasGlobales();
+                else mostrarMisListas();
+            }, "btn-secundario");
 
-            mostrar(centrado(panel(760, tituloSeccion(lista.nombre()), contenido,
-                    filaBotones(reproducir, volver))));
+            mostrar(centrado(panel(760, tituloSeccion(lista.nombre() + " • "
+                            + lista.nombreUsuario() + " • ★ "
+                            + String.format("%.1f", lista.calificacion())), contenido,
+                    filaBotones(reproducir, agregarCola, agregarListaCola),
+                    filaBotones(boton("COLA", this::mostrarCola, "btn-secundario"), volver))));
         } catch (Exception e) {
             mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudo abrir la lista.");
         }
@@ -1077,6 +1198,92 @@ public class AppFX extends Application {
             error.setHeaderText("Error al guardar");
             error.showAndWait();
         }
+    }
+
+    private void recargarSaldo() {
+        ChoiceDialog<String> dialogo = new ChoiceDialog<>(
+                "$5.00", List.of("$5.00", "$10.00", "$20.00"));
+        dialogo.initOwner(stage);
+        dialogo.setTitle("Recargar saldo");
+        dialogo.setHeaderText("Recarga simulada");
+        dialogo.setContentText("Seleccione un monto:");
+        dialogo.showAndWait().ifPresent(seleccion -> {
+            try {
+                BigDecimal monto = new BigDecimal(seleccion.substring(1));
+                BigDecimal saldo = sistema.recargarSaldo(sesionActual, monto);
+                mostrarMensajeLista(Alert.AlertType.INFORMATION,
+                        "Recarga aplicada. Saldo disponible: $" + saldo.toPlainString());
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                mostrarMensajeLista(Alert.AlertType.WARNING, e.getMessage());
+            }
+        });
+    }
+
+    private void calificarCancion(Cancion cancion) {
+        if (cancion == null) return;
+        TextInputDialog dialogo = new TextInputDialog("5.0");
+        dialogo.initOwner(stage);
+        dialogo.setTitle("Calificar canción");
+        dialogo.setHeaderText(cancion.getTitulo());
+        dialogo.setContentText("Ingrese de 0.0 a 5.0 (máximo un decimal):");
+        dialogo.showAndWait().ifPresent(valor -> {
+            try {
+                double calificacion = Double.parseDouble(valor.trim().replace(',', '.'));
+                double promedio = sistema.calificarCancion(sesionActual, cancion, calificacion);
+                mostrarMensajeLista(Alert.AlertType.INFORMATION,
+                        "Calificación guardada. Promedio global: " + String.format("%.2f", promedio));
+                mostrarColeccion();
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                mostrarMensajeLista(Alert.AlertType.WARNING, e.getMessage());
+            }
+        });
+    }
+
+    private void mostrarTopTres() {
+        try {
+            ListView<String> resultados = new ListView<>();
+            List<String> lineas = sistema.listarTopTres().stream().map(ranking -> {
+                String valor = ranking.categoria().equals("Mejor calificadas")
+                        ? String.format("promedio %.2f ★ (%d calificaciones)", ranking.promedio(), ranking.total())
+                        : ranking.total() + (ranking.categoria().equals("Más incluidas en listas")
+                        ? " inclusiones en listas" : " compras");
+                return ranking.categoria() + " • " + ranking.titulo() + " — "
+                        + ranking.detalle() + " • " + valor;
+            }).toList();
+            resultados.getItems().setAll(lineas);
+            resultados.setPlaceholder(new Label("Todavía no hay datos para los Top 3."));
+            resultados.setPrefHeight(300);
+            resultados.getStyleClass().add("catalogo-lista");
+            mostrar(centrado(panel(760, tituloSeccion("TOP 3 DE CANCIONES"),
+                    new Label("Más compradas, mejor calificadas y más incluidas en listas"), resultados,
+                    boton("VOLVER", () -> bienvenida(sesionActual), "btn-secundario"))));
+        } catch (Exception e) {
+            mostrarMensajeLista(Alert.AlertType.ERROR, "No se pudieron consultar los Top 3.");
+        }
+    }
+
+    private void agregarACola(Cancion cancion) {
+        if (cancion == null) return;
+        colaReproduccion.addLast(cancion);
+        mostrarMensajeLista(Alert.AlertType.INFORMATION,
+                "\"" + cancion.getTitulo() + "\" se agregó al final de la cola.");
+    }
+
+    private void mostrarCola() {
+        ListView<Cancion> lista = new ListView<>();
+        lista.getItems().setAll(colaReproduccion);
+        lista.setPlaceholder(new Label("La cola está vacía."));
+        lista.setPrefHeight(300);
+        lista.getStyleClass().add("catalogo-lista");
+        Button reproducirSiguiente = boton("REPRODUCIR SIGUIENTE", this::siguienteCancion);
+        reproducirSiguiente.setDisable(colaReproduccion.isEmpty());
+        Button limpiar = boton("VACIAR COLA", () -> {
+            colaReproduccion.clear();
+            mostrarCola();
+        }, "btn-secundario");
+        Button volver = boton("VOLVER", () -> bienvenida(sesionActual), "btn-secundario");
+        mostrar(centrado(panel(760, tituloSeccion("COLA DE REPRODUCCIÓN"), lista,
+                filaBotones(reproducirSiguiente, limpiar, volver))));
     }
 
     private void mostrarFormularioCancion() {
@@ -1341,18 +1548,59 @@ public class AppFX extends Application {
     // ===============================================================
 
     private void reproducirCancion(Cancion c) {
+        if (c == null) return;
+        int limiteSegundos = 0;
+        if (sesionActual instanceof Usuario) {
+            try {
+                if (!sistema.estaComprada(sesionActual, c)) {
+                    limiteSegundos = 30;
+                }
+            } catch (Exception e) {
+                mostrarMensajeLista(Alert.AlertType.ERROR,
+                        "No se pudo verificar la compra de la canción.");
+                return;
+            }
+        }
+
         cancionActual = c;
         enReproduccion = true;
         tiempoSegundos = 0;
-        ReproductorAudio.reproducirAudio(c.getRutaAudio());
+        ReproductorAudio.reproducirAudio(c.getRutaAudio(), limiteSegundos);
         if (ReproductorAudio.getUltimoError() != null) {
             enReproduccion = false;
             Alert alerta = new Alert(Alert.AlertType.WARNING, ReproductorAudio.getUltimoError(), ButtonType.OK);
             alerta.setHeaderText("No se pudo iniciar la reproducción");
             alerta.show();
+        } else {
+            try {
+                sistema.registrarReproduccion(c);
+            } catch (IllegalStateException e) {
+                mostrarMensajeLista(Alert.AlertType.WARNING, e.getMessage());
+            }
         }
         actualizarTextosPlayer();
         actualizarProgresoUI();
+    }
+
+    private void reproducirCancionesEnOrden(List<Cancion> canciones, Cancion seleccionada) {
+        if (seleccionada == null) return;
+        int indice = canciones.indexOf(seleccionada);
+        if (indice < 0) {
+            reproducirCancion(seleccionada);
+            return;
+        }
+        colaReproduccion.clear();
+        detenerAlFinalizarCola = true;
+        for (int i = indice + 1; i < canciones.size(); i++) {
+            colaReproduccion.addLast(canciones.get(i));
+        }
+        reproducirCancion(seleccionada);
+    }
+
+    private void reproducirDesdeCatalogo(Cancion cancion) {
+        colaReproduccion.clear();
+        detenerAlFinalizarCola = false;
+        reproducirCancion(cancion);
     }
 
     private void togglePlayPause() {
@@ -1383,6 +1631,18 @@ public class AppFX extends Application {
     }
 
     private void siguienteCancion() {
+        if (!colaReproduccion.isEmpty()) {
+            reproducirCancion(colaReproduccion.removeFirst());
+            return;
+        }
+        if (detenerAlFinalizarCola) {
+            detenerAlFinalizarCola = false;
+            enReproduccion = false;
+            ReproductorAudio.detener();
+            actualizarTextosPlayer();
+            actualizarProgresoUI();
+            return;
+        }
         List<Cancion> canciones = sistema.getCanciones();
         if (canciones.isEmpty() || cancionActual == null) return;
         int idx = canciones.indexOf(cancionActual);

@@ -3,10 +3,13 @@ package servicio;
 import cr.ac.ucenfotec.dl.daos.DAOAdministrador;
 import cr.ac.ucenfotec.dl.daos.DAOCancion;
 import cr.ac.ucenfotec.dl.daos.DAOCompra;
+import cr.ac.ucenfotec.dl.daos.DAOEstadisticas;
 import cr.ac.ucenfotec.dl.daos.DAOListaReproduccion;
 import cr.ac.ucenfotec.dl.daos.DAOListaReproduccion.ListaGuardada;
 import cr.ac.ucenfotec.dl.daos.DAOUsuario;
 import excepciones.CedulaDuplicadaException;
+import excepciones.CalificacionInvalidaException;
+import excepciones.TerritorioNoDisponibleException;
 import modelo.Administrador;
 import modelo.Album;
 import modelo.Cancion;
@@ -41,6 +44,9 @@ import java.util.UUID;
  *    (por ejemplo, registrar usuarios sin administrador).
  */
 public class SistemaMusical {
+    private static final List<String> TERRITORIOS_DISPONIBLES = List.of(
+            "Belice", "Costa Rica", "El Salvador", "Estados Unidos", "Guatemala",
+            "Honduras", "México", "Nicaragua", "Panamá");
 
     // Atributos
     private Administrador administrador;
@@ -91,6 +97,10 @@ public class SistemaMusical {
         return Collections.unmodifiableList(listasReproduccion);
     }
 
+    public static List<String> getTerritoriosDisponibles() {
+        return TERRITORIOS_DISPONIBLES;
+    }
+
     // ---------------------------------------------------------------
     // Administrador y usuarios
     // ---------------------------------------------------------------
@@ -136,6 +146,9 @@ public class SistemaMusical {
         }
 
         requerido(nacionalidad, "la nacionalidad del usuario");
+        if (!TERRITORIOS_DISPONIBLES.contains(nacionalidad.trim())) {
+            throw new TerritorioNoDisponibleException(nacionalidad);
+        }
         requerido(cedula, "la cédula o el número de identificación del usuario");
         requerido(correoElectronico, "el correo electrónico del usuario");
         requerido(nombreUsuario, "el nombre de usuario");
@@ -353,8 +366,83 @@ public class SistemaMusical {
         if (!(sesion instanceof Usuario usuario) || !usuarios.contains(usuario)) {
             throw new IllegalStateException("Solo los usuarios pueden comprar canciones.");
         }
+        validarCancionDelCatalogo(cancion);
 
         return new DAOCompra().comprarCancion(usuario.getNombreUsuario(), cancion.getRutaAudio());
+    }
+
+    public java.math.BigDecimal obtenerSaldo(UsuarioSistema sesion) {
+        Usuario usuario = usuarioActivo(sesion, "consultar su saldo");
+        try {
+            return new DAOCompra().obtenerSaldo(usuario.getNombreUsuario());
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo consultar el saldo en MySQL.", e);
+        }
+    }
+
+    public java.math.BigDecimal recargarSaldo(UsuarioSistema sesion, java.math.BigDecimal monto) {
+        Usuario usuario = usuarioActivo(sesion, "recargar su saldo");
+        if (monto == null || !(monto.compareTo(new java.math.BigDecimal("5.00")) == 0
+                || monto.compareTo(new java.math.BigDecimal("10.00")) == 0
+                || monto.compareTo(new java.math.BigDecimal("20.00")) == 0)) {
+            throw new IllegalArgumentException("Seleccione una recarga de $5, $10 o $20.");
+        }
+        try {
+            return new DAOCompra().recargarSaldo(usuario.getNombreUsuario(), monto);
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo recargar el saldo en MySQL.", e);
+        }
+    }
+
+    public boolean estaComprada(UsuarioSistema sesion, Cancion cancion) throws Exception {
+        Usuario usuario = usuarioActivo(sesion, "consultar sus compras");
+        validarCancionDelCatalogo(cancion);
+        return new DAOCompra().estaComprada(usuario.getNombreUsuario(), cancion.getRutaAudio());
+    }
+
+    public double calificarCancion(UsuarioSistema sesion, Cancion cancion, double calificacion) {
+        Usuario usuario = usuarioActivo(sesion, "calificar canciones");
+        validarCancionDelCatalogo(cancion);
+        if (!Double.isFinite(calificacion) || calificacion < 0 || calificacion > 5
+                || Math.abs(calificacion * 10 - Math.rint(calificacion * 10)) > 1e-8) {
+            throw new CalificacionInvalidaException();
+        }
+        try {
+            double promedio = new DAOEstadisticas().calificar(
+                    usuario.getNombreUsuario(), cancion.getRutaAudio(), calificacion);
+            cancion.setCalificacion(promedio);
+            return promedio;
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo guardar la calificación en MySQL.", e);
+        }
+    }
+
+    public void registrarReproduccion(Cancion cancion) {
+        validarCancionDelCatalogo(cancion);
+        try {
+            new DAOEstadisticas().registrarReproduccion(cancion.getRutaAudio());
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo registrar la reproducción en MySQL.", e);
+        }
+    }
+
+    public List<DAOEstadisticas.Ranking> listarTopTres() throws Exception {
+        return new DAOEstadisticas().topTres();
+    }
+
+    private Usuario usuarioActivo(UsuarioSistema sesion, String operacion) {
+        if (!(sesion instanceof Usuario usuario) || !usuarios.contains(usuario)) {
+            throw new IllegalStateException("Inicie sesión como usuario para " + operacion + ".");
+        }
+        return usuario;
+    }
+
+    private void validarCancionDelCatalogo(Cancion cancion) {
+        if (cancion == null || !canciones.contains(cancion)) {
+            throw new IllegalArgumentException("Seleccione una canción del catálogo.");
+        }
     }
 
     public List<Cancion> listarColeccion(UsuarioSistema sesion) throws Exception {
@@ -372,6 +460,11 @@ public class SistemaMusical {
         return new DAOListaReproduccion().listar(nombreUsuarioDeListas(sesion));
     }
 
+    public List<ListaGuardada> listarTodasLasListas(UsuarioSistema sesion) throws Exception {
+        validarAdministrador(sesion, "consultar listas de reproducción");
+        return new DAOListaReproduccion().listarTodas();
+    }
+
     public void crearListaPersonal(UsuarioSistema sesion, String nombre) throws Exception {
         String nombreUsuario = nombreUsuarioDeListas(sesion);
         requerido(nombre, "el nombre de la lista");
@@ -386,16 +479,54 @@ public class SistemaMusical {
 
     public void agregarCancionALista(UsuarioSistema sesion, int idLista, Cancion cancion)
             throws Exception {
+        validarCancionDelCatalogo(cancion);
         new DAOListaReproduccion().agregarCancion(
                 nombreUsuarioDeListas(sesion), idLista, cancion.getRutaAudio());
     }
 
     public List<Cancion> listarCancionesDeLista(UsuarioSistema sesion, int idLista)
             throws Exception {
-        List<String> rutas = new DAOListaReproduccion().listarRutas(nombreUsuarioDeListas(sesion), idLista);
+        DAOListaReproduccion dao = new DAOListaReproduccion();
+        List<String> rutas;
+        if (sesion == administrador && administrador != null) {
+            rutas = dao.listarRutasPorId(idLista);
+        } else {
+            rutas = dao.listarRutas(nombreUsuarioDeListas(sesion), idLista);
+        }
         return canciones.stream()
                 .filter(cancion -> rutas.contains(cancion.getRutaAudio()))
                 .toList();
+    }
+
+    public void actualizarContraseniaAdministrador(UsuarioSistema sesion,
+                                                    String contraseniaActual,
+                                                    String contraseniaNueva,
+                                                    String confirmacion) {
+        validarAdministrador(sesion, "cambiar su contraseña");
+        requerido(contraseniaActual, "la contraseña actual");
+        if (!verificarContrasenia(contraseniaActual, administrador.getContrasenia())) {
+            throw new IllegalArgumentException("La contraseña actual es incorrecta.");
+        }
+        validarContrasenia(contraseniaNueva, confirmacion);
+        if (contraseniaNueva.equals(contraseniaActual)) {
+            throw new IllegalArgumentException("La contraseña nueva debe ser distinta de la actual.");
+        }
+        try {
+            String hash = generarHashContrasenia(contraseniaNueva);
+            new DAOAdministrador().actualizarContrasenia(
+                    administrador.getNombreUsuario(), administrador.getContrasenia(), hash);
+            administrador.setContrasenia(hash);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo actualizar la contraseña del administrador.", e);
+        }
+    }
+
+    private void validarAdministrador(UsuarioSistema sesion, String operacion) {
+        if (administrador == null || sesion != administrador) {
+            throw new IllegalStateException("Solo el administrador puede " + operacion + ".");
+        }
     }
 
     private String nombreUsuarioDeListas(UsuarioSistema sesion) {
@@ -510,6 +641,9 @@ public class SistemaMusical {
 
         Usuario editado = new Usuario(nombreCompleto, nacimiento, nacionalidad, cedula, avatar,
                 correo, nombreUsuarioFinal, usuario.getContrasenia());
+        if (!TERRITORIOS_DISPONIBLES.contains(editado.getNacionalidad())) {
+            throw new TerritorioNoDisponibleException(editado.getNacionalidad());
+        }
         if (!editado.esMayorDeEdad()) {
             throw new IllegalArgumentException("El usuario debe ser mayor de edad.");
         }

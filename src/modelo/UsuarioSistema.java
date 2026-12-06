@@ -1,6 +1,6 @@
 package modelo;
 
-public class UsuarioSistema {
+public abstract class UsuarioSistema {
 
     // Atributos
     private String nombreCompleto;
