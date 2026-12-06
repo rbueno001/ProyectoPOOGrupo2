@@ -110,13 +110,31 @@ INSERT INTO t_canciones (
     (1, 'Snowfall', 'Instrumental', 'Scott Buckley', 'Solista', 'Scott Buckley', '2018-12-20', 'Snowfall', 0.99, 'datos/audio/5617e660-9dbd-4c82-971f-198837dc19c7.mp3', 248, 'src/recursos/albumes/snowfall.png'),
     (2, 'Titi Me Pregunto', 'Reggaeton', 'Bad Bunny', 'Solista', 'Bad Bunny', '2022-05-06', 'Un Verano Sin Ti', 1.99, 'src/recursos/audio/titi_me_pregunto.mp3', 182, 'src/recursos/albumes/titi_me_pregunto.png'),
     (3, 'Not For Now', 'Jazz Fusion', 'corto.alto', 'Banda Jazz', 'corto.alto', '2021-11-26', 'Not For Now', 2.49, 'src/recursos/audio/not_for_now.mp3', 324, 'src/recursos/albumes/not_for_now.png'),
-    (4, 'Childhood', 'Instrumental', 'Scott Buckley', 'Solista', 'Scott Buckley', '2019-01-22', 'Childhood', 0.99, 'datos/audio/40820d47-7057-4e8e-8b6d-89e7718a55fb.mp3', 137, 'datos/caratulas/991d77f4-b94d-4afa-ae74-583500fd4dee.jpg');
+    (4, 'Childhood', 'Instrumental', 'Scott Buckley', 'Solista', 'Scott Buckley', '2019-01-22', 'Childhood', 0.99, 'datos/audio/40820d47-7057-4e8e-8b6d-89e7718a55fb.mp3', 137, 'datos/caratulas/991d77f4-b94d-4afa-ae74-583500fd4dee.jpg'),
+    (5, '999,999', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/01_999999_64kb.mp3', 85, 'src/recursos/albumes/the_slip.jpg'),
+    (6, '1,000,000', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/02_1000000_64kb.mp3', 236, 'src/recursos/albumes/the_slip.jpg'),
+    (7, 'Letting You', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/03_letting_you_64kb.mp3', 230, 'src/recursos/albumes/the_slip.jpg'),
+    (8, 'Discipline', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/04_discipline_64kb.mp3', 259, 'src/recursos/albumes/the_slip.jpg'),
+    (9, 'Echoplex', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/05_echoplex_64kb.mp3', 285, 'src/recursos/albumes/the_slip.jpg'),
+    (10, 'Head Down', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/06_head_down_64kb.mp3', 296, 'src/recursos/albumes/the_slip.jpg'),
+    (11, 'Lights in the Sky', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/07_lights_in_the_sky_64kb.mp3', 210, 'src/recursos/albumes/the_slip.jpg'),
+    (12, 'Corona Radiata', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/08_corona_radiata_64kb.mp3', 454, 'src/recursos/albumes/the_slip.jpg'),
+    (13, 'The Four of Us Are Dying', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/09_the_four_of_us_are_dying_64kb.mp3', 278, 'src/recursos/albumes/the_slip.jpg'),
+    (14, 'Demon Seed', 'Rock industrial', 'Nine Inch Nails', 'Banda', 'Trent Reznor', '2008-05-05', 'The Slip', 0.99, 'src/recursos/audio/10_demon_seed_64kb.mp3', 299, 'src/recursos/albumes/the_slip.jpg');
 
 INSERT INTO t_compras VALUES
     (2, 1, '2026-12-05 06:07:46', 0.99),
     (3, 1, '2026-12-04 23:29:15', 0.99),
     (3, 2, '2026-12-05 06:22:26', 1.99),
     (3, 3, '2026-12-05 06:29:33', 2.49);
+
+-- Calificaciones de demostración de canciones ya compradas.
+INSERT INTO t_calificaciones (id_usuario, id_cancion, calificacion)
+VALUES
+    (2, 1, 4.6),
+    (3, 1, 4.8),
+    (3, 2, 4.2),
+    (3, 3, 4.9);
 
 INSERT INTO t_listas_reproduccion VALUES
     (1, 3, 'Test', '2026-12-05 05:04:54'),
