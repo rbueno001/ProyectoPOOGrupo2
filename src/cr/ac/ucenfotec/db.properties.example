@@ -1,5 +1,0 @@
-driver=jdbc:mysql:
-server=localhost:3306
-dataBase=bd_sistema_musical
-user=TU_USUARIO_MYSQL
-password=TU_CLAVE_MYSQL
