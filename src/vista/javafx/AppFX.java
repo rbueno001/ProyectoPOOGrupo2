@@ -1362,7 +1362,7 @@ public class AppFX extends Application {
             caratulaSeleccionada[0] = null;
             nombreCaratula.setText("Sin carátula");
         });
-        VBox campoCaratula = new VBox(6, new HBox(6, elegirCaratula, quitarCaratula), nombreCaratula);
+        VBox campoCaratula = new VBox(6, Estilos.filaBotones(6, elegirCaratula, quitarCaratula), nombreCaratula);
         formulario.addRow(9, new Label("Carátula (opcional)"), campoCaratula);
 
         Label mensaje = new Label();
@@ -1762,10 +1762,8 @@ public class AppFX extends Application {
         return l;
     }
 
-    private HBox filaBotones(Button... botones) {
-        HBox fila = new HBox(12, botones);
-        fila.setAlignment(Pos.CENTER_LEFT);
-        return fila;
+    private FlowPane filaBotones(Button... botones) {
+        return Estilos.filaBotones(12, botones);
     }
 
     private Button boton(String texto, Runnable accion, String... clasesExtra) {

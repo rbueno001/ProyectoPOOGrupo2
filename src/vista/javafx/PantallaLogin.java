@@ -5,8 +5,11 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import modelo.Usuario;
@@ -40,9 +43,8 @@ public final class PantallaLogin {
         intro.getChildren().addAll(titulo, subtitulo);
         encabezado.getChildren().addAll(logo, intro);
 
-        HBox perfiles = new HBox(18);
+        FlowPane perfiles = new FlowPane(18, 18);
         perfiles.setAlignment(Pos.CENTER_LEFT);
-        perfiles.setFillHeight(true);
 
         for (Usuario usuario : usuarios) {
             VBox tarjeta = new VBox(10);
@@ -69,6 +71,7 @@ public final class PantallaLogin {
 
             Button btnEntrar = new Button("Entrar");
             btnEntrar.getStyleClass().add("btn-secundario");
+            btnEntrar.setMinWidth(Region.USE_PREF_SIZE);
             btnEntrar.setOnAction(e -> entrar.accept(usuario));
 
             tarjeta.getChildren().addAll(avatar, nombre, etiquetaUsuario, btnEntrar);
@@ -83,11 +86,13 @@ public final class PantallaLogin {
         btnVolver.getStyleClass().add("btn-secundario");
         btnVolver.setOnAction(e -> volver.run());
 
-        VBox panel = new VBox(18, encabezado, perfiles, new HBox(12, btnManual, btnVolver));
+        VBox panel = new VBox(18, encabezado, perfiles, Estilos.filaBotones(12, btnManual, btnVolver));
         panel.getStyleClass().add("tarjeta");
         panel.setMaxWidth(820);
         contenido.getChildren().add(panel);
 
-        return contenido;
+        ScrollPane scroll = new ScrollPane(contenido);
+        scroll.setFitToWidth(true);
+        return scroll;
     }
 }

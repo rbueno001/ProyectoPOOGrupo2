@@ -47,20 +47,21 @@ public final class CatalogoView {
         HBox header = new HBox(12, logo, hola, nombre);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        HBox acciones = new HBox();
+        HBox acciones = new HBox(8);
         acciones.setAlignment(Pos.CENTER_RIGHT);
-        acciones.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(acciones, Priority.ALWAYS);
         if (sesion instanceof Usuario) {
             Button editar = new Button("⚙ Editar perfil");
+            editar.setMinWidth(Region.USE_PREF_SIZE);
             editar.getStyleClass().add("btn-secundario");
             editar.setOnAction(e -> editarPerfil.accept((Usuario) sesion));
             acciones.getChildren().add(editar);
         } else if (sesion instanceof Administrador) {
             Button cambiarContrasenia = new Button("⚙ Cambiar contraseña");
+            cambiarContrasenia.setMinWidth(Region.USE_PREF_SIZE);
             cambiarContrasenia.getStyleClass().add("btn-secundario");
             cambiarContrasenia.setOnAction(e -> editarContraseniaAdministrador.run());
             Button agregar = new Button("Agregar canción");
+            agregar.setMinWidth(Region.USE_PREF_SIZE);
             agregar.getStyleClass().add("btn-secundario");
             agregar.setOnAction(e -> agregarCancion.run());
             acciones.getChildren().addAll(cambiarContrasenia, agregar);
@@ -135,9 +136,10 @@ public final class CatalogoView {
             Cancion seleccionada = lista.getSelectionModel().getSelectedItem();
             if (seleccionada != null) reproducir.accept(seleccionada);
         });
-        HBox botonesCancion = new HBox(8, reproducirSeleccionada);
+        FlowPane botonesCancion = Estilos.filaBotones(8, reproducirSeleccionada);
         Button agregarCola = new Button("AGREGAR A COLA");
         agregarCola.getStyleClass().add("btn-secundario");
+        agregarCola.setMinWidth(Region.USE_PREF_SIZE);
         agregarCola.disableProperty().bind(lista.getSelectionModel().selectedItemProperty().isNull());
         agregarCola.setOnAction(e -> agregarACola.accept(lista.getSelectionModel().getSelectedItem()));
         botonesCancion.getChildren().add(agregarCola);
@@ -145,17 +147,20 @@ public final class CatalogoView {
         if (sesion instanceof Usuario) {
             Button comprarSeleccionada = new Button("COMPRAR CANCIÓN");
             comprarSeleccionada.getStyleClass().add("btn-secundario");
+            comprarSeleccionada.setMinWidth(Region.USE_PREF_SIZE);
             comprarSeleccionada.disableProperty().bind(
                     lista.getSelectionModel().selectedItemProperty().isNull());
             comprarSeleccionada.setOnAction(e ->
                     comprarCancion.accept(lista.getSelectionModel().getSelectedItem()));
             Button coleccion = new Button("MI COLECCIÓN");
             coleccion.getStyleClass().add("btn-secundario");
+            coleccion.setMinWidth(Region.USE_PREF_SIZE);
             coleccion.setOnAction(e -> abrirColeccion.run());
             botonesCancion.getChildren().addAll(comprarSeleccionada, coleccion);
         } else if (sesion instanceof Administrador) {
             Button editarSeleccionada = new Button("EDITAR CANCIÓN");
             editarSeleccionada.getStyleClass().add("btn-secundario");
+            editarSeleccionada.setMinWidth(Region.USE_PREF_SIZE);
             editarSeleccionada.disableProperty().bind(
                     lista.getSelectionModel().selectedItemProperty().isNull());
             editarSeleccionada.setOnAction(e ->
@@ -173,24 +178,25 @@ public final class CatalogoView {
         Button topTres = new Button("TOP 3");
         topTres.getStyleClass().add("btn-secundario");
         topTres.setOnAction(e -> mostrarTopTres.run());
-        HBox utilidades = new HBox(8, cola, topTres);
+        FlowPane utilidades = Estilos.filaBotones(8, cola, topTres);
         if (sesion instanceof Usuario) {
             Button recargar = new Button("RECARGAR SALDO");
             recargar.getStyleClass().add("btn-secundario");
+            recargar.setMinWidth(Region.USE_PREF_SIZE);
             recargar.setOnAction(e -> recargarSaldo.run());
             utilidades.getChildren().add(recargar);
         } else if (sesion instanceof Administrador) {
             Button listas = new Button("LISTAS DE USUARIOS");
             listas.getStyleClass().add("btn-secundario");
+            listas.setMinWidth(Region.USE_PREF_SIZE);
             listas.setOnAction(e -> abrirListasGlobales.run());
             utilidades.getChildren().add(listas);
         }
 
-        HBox cabecera = new HBox(12, header, acciones);
+        FlowPane cabecera = new FlowPane(12, 8, header, acciones);
         cabecera.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(acciones, Priority.ALWAYS);
         VBox panel = new VBox(16, cabecera, titulo, subtitulo, busqueda, lista,
-                botonesCancion, utilidades, new HBox(salir));
+                botonesCancion, utilidades, Estilos.filaBotones(8, salir));
         panel.getStyleClass().add("tarjeta");
         panel.setMaxWidth(760);
         panel.setMaxHeight(Region.USE_PREF_SIZE);

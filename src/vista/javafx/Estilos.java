@@ -1,6 +1,9 @@
 package vista.javafx;
 
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.Region;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -14,6 +17,13 @@ import java.nio.file.Path;
 public final class Estilos {
 
     private Estilos() { }
+
+    static FlowPane filaBotones(double espacio, Button... botones) {
+        for (Button boton : botones) {
+            boton.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        return new FlowPane(espacio, 8, botones);
+    }
 
     public static void aplicar(Scene scene) {
         try {

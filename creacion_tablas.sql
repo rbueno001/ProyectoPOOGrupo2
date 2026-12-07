@@ -99,8 +99,8 @@ INSERT INTO t_administradores VALUES
     (1, 'Raquel Bueno', 'raquel@test.com', 'admin', '600000$FKg5tZNMnm7FdocSkNGKTw==$ESg/UF+vFb8DElDT+Veu5Rl6dMYyNBxFhRMhUIdZgSY=');
 
 INSERT INTO t_usuarios VALUES
-    (1, 'Santiago Ramirez Chamorro', '2000-01-01', 'Costa Rica', '111111111', NULL, 'Santiago@test.com', 'sramirez', '600000$N1ZQblh0xe67moJ5tEylcg==$EwvmY3SryYvn0tEoVXEYHeMJFxxFuYRKgNhSFEBtOdk=', 4.99),
-    (2, 'Felipe Gonzalez Vargas', '2001-01-01', 'Costa Rica', '2222222222', NULL, 'felipe@test.com', 'fgonzalez', '600000$suGK9w2TyTf/Wzoet6i9uQ==$k4//LTzFQWXdrIcq2aa3I34ZQFlRJF6eSkNj52WVoZs=', 4.00),
+    (1, 'Santiago Ramirez Chamorro', '2000-01-01', 'Costa Rica', '111111111', 'src/recursos/avatares/Bart_Simpson_200px.png', 'Santiago@test.com', 'sramirez', '600000$N1ZQblh0xe67moJ5tEylcg==$EwvmY3SryYvn0tEoVXEYHeMJFxxFuYRKgNhSFEBtOdk=', 4.99),
+    (2, 'Felipe Gonzalez Vargas', '2001-01-01', 'Costa Rica', '2222222222', 'src/recursos/avatares/KennyMcCormick.png', 'felipe@test.com', 'fgonzalez', '600000$suGK9w2TyTf/Wzoet6i9uQ==$k4//LTzFQWXdrIcq2aa3I34ZQFlRJF6eSkNj52WVoZs=', 4.00),
     (3, 'Alexander Bueno', '2001-08-03', 'Costa Rica', '3333333333', '', 'alexander@test.com', 'abueno', '600000$WCexa+LcWl7HFfIKPcV3RA==$IWtPx5o53qdlMZ3JWFznZtPxYy2KNbkSZx7dSdxhrEs=', 4.52);
 
 INSERT INTO t_canciones (
